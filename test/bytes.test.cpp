@@ -11,6 +11,14 @@ using bitfilled_test::value_of;
 
 namespace
 {
+enum class test_enum : std::uint8_t
+{
+    zero,
+    one,
+    two,
+    three,
+};
+
 /// IPv4 header (RFC 791): big endian, MSB0 bit numbering as in the RFC diagram
 struct ipv4_header : bytes<20, std::endian::big>
 {
@@ -34,6 +42,16 @@ static_assert(sizeof(ipv4_header) == 20);
 static_assert(alignof(ipv4_header) == 1);
 static_assert(std::is_aggregate_v<ipv4_header>);
 static_assert(bitfilled_test::passive_owner<ipv4_header>);
+// data() returns a pointer to the bytes, const-qualified on const objects (as std::array::data())
+static_assert(std::is_same_v<decltype(std::declval<ipv4_header&>().data()), std::uint8_t*>);
+static_assert(
+    std::is_same_v<decltype(std::declval<const ipv4_header&>().data()), const std::uint8_t*>);
+static_assert(
+    []
+    {
+        const bytes<2, std::endian::big> b{std::array<std::uint8_t, 2>{0x12, 0x34}};
+        return (b.data()[0] == 0x12) and (b.data()[1] == 0x34);
+    }());
 
 /// TCP header (RFC 9293), the flags as a bit field set: CWR (0) ... FIN (7)
 struct tcp_header : bytes<20, std::endian::big>
@@ -300,6 +318,132 @@ struct endian_type
 };
 using both_endians = std::tuple<endian_type<std::endian::little>, endian_type<std::endian::big>>;
 
+/// run-time positioned span fields, with each value type that fits the width
+template <std::endian ENDIAN, typename TVal>
+void check_span_field(pseudo_random& rnd, std::size_t first, std::size_t width)
+{
+    using ref = reference<ENDIAN>;
+    const std::size_t last = first + width - 1;
+    auto buf = rnd.fill();
+    expect(static_cast<std::uint64_t>(get_bits<ENDIAN, TVal>(buf, first, last).value()) ==
+           ref::read(buf.data(), first, width))
+        << "get_bits" << width << "bits at" << first;
+
+    const auto value = static_cast<TVal>(rnd());
+    auto expected = buf;
+    ref::write(expected.data(), first, width, static_cast<std::uint64_t>(value));
+    expect(set_bits<ENDIAN>(buf, first, last, value));
+    expect(buf == expected) << "set_bits" << width << "bits at" << first;
+}
+
+template <std::endian ENDIAN>
+void check_span_fields()
+{
+    pseudo_random rnd;
+    for (std::size_t width = 1; width <= value_bits<std::uint64_t>; ++width)
+    {
+        for (std::size_t first = 0; first + width <= buffer_size * byte_bits; ++first)
+        {
+            check_span_field<ENDIAN, std::uint64_t>(rnd, first, width);
+            if (width <= value_bits<std::uint32_t>)
+            {
+                check_span_field<ENDIAN, std::uint32_t>(rnd, first, width);
+            }
+            if (width <= value_bits<std::uint16_t>)
+            {
+                check_span_field<ENDIAN, std::uint16_t>(rnd, first, width);
+            }
+            if (width <= value_bits<std::uint8_t>)
+            {
+                check_span_field<ENDIAN, std::uint8_t>(rnd, first, width);
+            }
+        }
+    }
+}
+
+// span fields are usable in constant expressions
+static_assert(get_bits<std::endian::big, std::uint16_t>(std::array<std::uint8_t, 2>{0x5a, 0xbc}, 3,
+                                                        15)
+                  .value() == 0x1abc);
+static_assert(get_bits<std::endian::little, std::int16_t>(std::array<std::uint8_t, 2>{0x6c, 0xf1},
+                                                          0, 11)
+                  .value() == 364);
+static_assert(
+    []
+    {
+        std::array<std::uint8_t, 6> cdb{0x08, 0xe0};
+        return set_bits<std::endian::big>(cdb, 11, 31, std::uint32_t{0x1abcde}) and
+               cdb == std::array<std::uint8_t, 6>{0x08, 0xfa, 0xbc, 0xde};
+    }());
+
+/// compile-time positioned span fields
+template <std::endian ENDIAN, std::size_t FIRST, std::size_t WIDTH>
+void check_static_span_field(pseudo_random& rnd)
+{
+    using ref = reference<ENDIAN>;
+    constexpr std::size_t last = FIRST + WIDTH - 1;
+    auto buf = rnd.fill();
+    expect(get_bits<ENDIAN, FIRST, last>(buf).value() == ref::read(buf.data(), FIRST, WIDTH))
+        << "static get_bits" << WIDTH << "bits at" << FIRST;
+    // the same as the run-time positioned variant, including sign extension
+    expect(get_bits<ENDIAN, FIRST, last, std::int64_t>(buf).value() ==
+           get_bits<ENDIAN, std::int64_t>(buf, FIRST, last).value());
+
+    const auto value = rnd();
+    auto expected = buf;
+    ref::write(expected.data(), FIRST, WIDTH, value);
+    expect(set_bits<ENDIAN, FIRST, last>(buf, value));
+    expect(buf == expected) << "static set_bits" << WIDTH << "bits at" << FIRST;
+}
+
+template <std::endian ENDIAN, std::size_t WIDTH, std::size_t... FIRST>
+void check_static_span_firsts(pseudo_random& rnd, std::index_sequence<FIRST...>)
+{
+    (check_static_span_field<ENDIAN, FIRST, WIDTH>(rnd), ...);
+}
+
+template <std::endian ENDIAN, std::size_t... WIDTH>
+void check_static_span_widths()
+{
+    pseudo_random rnd;
+    (check_static_span_firsts<ENDIAN, WIDTH>(rnd, std::make_index_sequence<17>{}), ...);
+}
+
+// compile-time positioned span fields are usable in constant expressions
+static_assert(get_bits<std::endian::big, 3, 15, std::uint16_t>(std::array<std::uint8_t, 2>{0x5a,
+                                                                                           0xbc})
+                  .value() == 0x1abc);
+static_assert(
+    []
+    {
+        std::array<std::uint8_t, 6> cdb{0x08, 0xe0};
+        return set_bits<std::endian::big, 11, 31>(cdb, std::uint32_t{0x1abcde}) and
+               cdb == std::array<std::uint8_t, 6>{0x08, 0xfa, 0xbc, 0xde};
+    }());
+
+/// a field description known only at run time, e.g. loaded from a CAN database
+struct signal_description
+{
+    std::size_t first_bit;
+    std::size_t last_bit;
+    bool is_signed;
+};
+
+template <std::endian ENDIAN>
+std::optional<std::int64_t> decode(std::span<const std::uint8_t> data,
+                                   const signal_description& signal)
+{
+    if (signal.is_signed)
+    {
+        return get_bits<ENDIAN, std::int64_t>(data, signal.first_bit, signal.last_bit);
+    }
+    if (const auto value = get_bits<ENDIAN>(data, signal.first_bit, signal.last_bit))
+    {
+        return static_cast<std::int64_t>(*value);
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 const suite<"bytes"> bytes_suite = []
@@ -496,5 +640,141 @@ const suite<"bytes"> bytes_suite = []
         copy.all_bytes = s.all_bytes;
 #endif
         expect(copy == s);
+    } | both_endians{};
+
+    "span_fields_match_reference"_test = []<class TestType>
+    {
+        check_span_fields<TestType::endianness>();
+    } | both_endians{};
+
+    "span_fields_match_bytes_fields"_test = []
+    {
+        ipv4_header hdr{};
+        hdr.as_array() = {0x45, 0x00, 0x00, 0x73, 0x00, 0x00, 0x5a, 0xbc, 0x40, 0x11,
+                          0xb8, 0x61, 0xc0, 0xa8, 0x00, 0x01, 0xc0, 0xa8, 0x00, 0xc7};
+        const std::span<const std::uint8_t> pdu = hdr.as_array();
+        constexpr auto big = std::endian::big;
+        expect(that % get_bits<big, std::uint8_t>(pdu, 0, 3).value() == value_of(hdr.version));
+        expect(get_bits<big, bool>(pdu, 49, 49).value() == value_of(hdr.dont_fragment));
+        expect(that % get_bits<big, std::uint16_t>(pdu, 51, 63).value() ==
+               value_of(hdr.fragment_offset));
+        expect(that % get_bits<big, std::uint32_t>(pdu, 128, 159).value() ==
+               value_of(hdr.destination));
+
+        expect(set_bits<big>(hdr.as_array(), 51, 63, std::uint16_t{0x0123}));
+        expect(that % value_of(hdr.fragment_offset) == 0x0123);
+        expect(value_of(hdr.dont_fragment));
+
+        sfloat value{};
+        expect(set_bits<std::endian::little>(value.as_array(), 0, 11, std::int16_t{-5}));
+        expect(set_bits<std::endian::little>(value.as_array(), 12, 15, std::int8_t{2}));
+        expect(that % value_of(value.mantissa) == -5);
+        expect(that % value_of(value.exponent) == 2);
+    };
+
+    "span_field_value_types"_test = []
+    {
+        std::array<std::uint8_t, 9> buf{};
+        // enumerations aren't sign extended, as in bit fields of the bytes type
+        expect(set_bits<std::endian::little>(buf, 13, 14, test_enum::three));
+        expect(get_bits<std::endian::little, test_enum>(buf, 13, 14).value() == test_enum::three);
+        expect(that % buf[1] == 0x60);
+        // truncation to the field width, sign extension across 9 bytes
+        expect(set_bits<std::endian::big>(buf, 3, 66, std::int64_t{-3}));
+        expect(that % get_bits<std::endian::big, std::int64_t>(buf, 3, 66).value() == -3);
+        expect(that % get_bits<std::endian::big, std::int64_t>(buf, 4, 66).value() == -3);
+        expect(that % get_bits<std::endian::big, std::int8_t>(buf, 59, 66).value() == -3);
+        expect(that % get_bits<std::endian::big, std::int8_t>(buf, 60, 66).value() == -3);
+        expect(that % get_bits<std::endian::big, std::int8_t>(buf, 65, 66).value() == 1);
+        expect(that % get_bits<std::endian::big, std::uint8_t>(buf, 65, 66).value() == 1);
+        expect(that % buf[0] == 0x1f);
+        expect(that % buf[8] == 0xa0);
+    };
+
+    "span_field_runtime_descriptions"_test = []
+    {
+        // the can_intel and can_motorola layouts, described at run time
+        const std::array<std::uint8_t, 8> intel{0x00, 0xc0, 0xab, 0x34, 0x12, 0xfe, 0xff, 0xff};
+        const std::array<signal_description, 3> intel_signals{{
+            {.first_bit = 12, .last_bit = 23, .is_signed = false},
+            {.first_bit = 24, .last_bit = 39, .is_signed = false},
+            {.first_bit = 40, .last_bit = 63, .is_signed = true},
+        }};
+        const std::array<std::int64_t, 3> intel_values{0xabc, 0x1234, -2};
+        for (std::size_t i = 0; i < intel_signals.size(); ++i)
+        {
+            expect(that % decode<std::endian::little>(intel, intel_signals[i]).value() ==
+                   intel_values[i]);
+        }
+
+        const std::array<std::uint8_t, 8> motorola{0x12, 0x34, 0x15, 0x58, 0, 0, 0, 0};
+        expect(that % decode<std::endian::big>(motorola, {0, 15, false}).value() == 0x1234);
+        expect(that % decode<std::endian::big>(motorola, {19, 28, false}).value() == 0x2ab);
+        expect(that % decode<std::endian::big>(motorola, {19, 28, true}).value() == 0x2ab - 0x400);
+        // a signal description that doesn't fit the frame
+        expect(not decode<std::endian::big>(motorola, {56, 71, false}).has_value());
+    };
+
+    "span_field_range_checks"_test = []<class TestType>
+    {
+        constexpr auto endian = TestType::endianness;
+        std::array<std::uint8_t, 4> buf{0x12, 0x34, 0x56, 0x78};
+        const auto original = buf;
+        // past the end of the span
+        expect(not get_bits<endian, std::uint8_t>(buf, 32, 32).has_value());
+        expect(not get_bits<endian, std::uint16_t>(buf, 24, 39).has_value());
+        expect(not get_bits<endian>(std::span<const std::uint8_t>{}, 0, 0).has_value());
+        expect(not get_bits<endian>(buf, std::numeric_limits<std::size_t>::max() - 7,
+                                    std::numeric_limits<std::size_t>::max())
+                       .has_value());
+        // inverted range
+        expect(not get_bits<endian>(buf, 9, 8).has_value());
+        // wider than the value type
+        expect(not get_bits<endian, std::uint8_t>(buf, 0, 8).has_value());
+        expect(not get_bits<endian, bool>(buf, 0, 1).has_value());
+        expect(not set_bits<endian>(buf, 24, 39, std::uint16_t{0xffff}));
+        expect(not set_bits<endian>(std::span<std::uint8_t>{buf}.first(3), 24, 31,
+                                    std::uint8_t{0xff}));
+        expect(not set_bits<endian>(buf, 9, 8, 1U));
+        expect(not set_bits<endian>(buf, 0, 8, std::uint8_t{0xff}));
+        expect(buf == original) << "rejected writes leave the data unmodified";
+        // the last bit of the span
+        expect(get_bits<endian, bool>(buf, 31, 31).has_value());
+        expect(set_bits<endian>(buf, 31, 31, true));
+    } | both_endians{};
+
+    "static_span_fields_match_reference"_test = []<class TestType>
+    {
+        check_static_span_widths<TestType::endianness, 1, 2, 3, 4, 5, 7, 8, 9, 12, 15, 16, 17, 24,
+                                 25, 31, 32, 33, 40, 48, 56, 57, 58, 63, 64>();
+    } | both_endians{};
+
+    "static_span_fields"_test = []<class TestType>
+    {
+        constexpr auto endian = TestType::endianness;
+        std::array<std::uint8_t, 4> buf{0x12, 0x34, 0x56, 0x78};
+        const auto original = buf;
+        // the same value types as the run-time positioned variant
+        expect(get_bits<endian, 0, 3, std::uint8_t>(buf).has_value());
+        expect(get_bits<endian, 5, 5, bool>(buf).value() ==
+               get_bits<endian, bool>(buf, 5, 5).value());
+        expect(get_bits<endian, 4, 11, std::int8_t>(buf).value() ==
+               get_bits<endian, std::int8_t>(buf, 4, 11).value());
+        expect(set_bits<endian, 13, 14>(buf, test_enum::three));
+        expect(get_bits<endian, 13, 14, test_enum>(buf).value() == test_enum::three);
+        // the default value type is the widest
+        expect(that % get_bits<endian, 8, 23>(buf).value() == get_bits<endian>(buf, 8, 23).value());
+
+        // range checks: the span size is the only run-time check
+        buf = original;
+        expect(not get_bits<endian, 32, 32, std::uint8_t>(buf).has_value());
+        expect(not get_bits<endian, 24, 39, std::uint16_t>(buf).has_value());
+        expect(not get_bits<endian, 0, 0>(std::span<const std::uint8_t>{}).has_value());
+        expect(not set_bits<endian, 24, 39>(buf, std::uint16_t{0xffff}));
+        expect(not set_bits<endian, 24, 31>(std::span<std::uint8_t>{buf}.first(3),
+                                            std::uint8_t{0xff}));
+        expect(buf == original) << "rejected writes leave the data unmodified";
+        expect(get_bits<endian, 31, 31, bool>(buf).has_value());
+        expect(set_bits<endian, 31, 31>(buf, true));
     } | both_endians{};
 };

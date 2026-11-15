@@ -4,10 +4,13 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <concepts>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <utility>
 #include "bitfilled/base_ops.hpp"
+#include <type_traits>
 
 namespace bitfilled
 {
@@ -22,13 +25,29 @@ namespace detail
 template <std::size_t WIDTH>
 using bytes_word_t = sized_unsigned_t<std::bit_ceil((WIDTH + byte_bits - 1) / byte_bits)>;
 
+/// @return the mask of the low width bits, width must be in [1, bits of TWord]
+template <typename TWord>
+constexpr TWord low_mask(std::size_t width)
+{
+    constexpr auto all_ones = static_cast<TWord>(~TWord{});
+    return static_cast<TWord>(all_ones >> (value_bits<TWord> - width));
+}
 template <typename TWord, std::size_t WIDTH>
 constexpr TWord low_mask()
 {
     static_assert((WIDTH > 0) and (WIDTH <= value_bits<TWord>));
-    constexpr auto all_ones = static_cast<TWord>(~TWord{});
-    return static_cast<TWord>(all_ones >> (value_bits<TWord> - WIDTH));
+    return low_mask<TWord>(WIDTH);
 }
+
+/// @brief  A field width known at compile time, which keeps the width a constant expression
+///         in the shared run-time position code, for the same optimized code as a template
+///         parameter would produce.
+template <std::size_t WIDTH>
+using static_width = std::integral_constant<std::size_t, WIDTH>;
+
+/// @brief  A field width: std::size_t at run time, or @ref static_width at compile time.
+template <typename T>
+concept FieldWidth = std::same_as<T, std::size_t> or std::same_as<T, static_width<T::value>>;
 
 /// @brief  The layout of the bytes in a bit field set's items.
 enum class item_layout : std::uint_fast8_t
@@ -171,21 +190,23 @@ struct byte_codec
         }
     }
 
-    /// @brief  Read a WIDTH bits wide field, located at a run-time bit position.
-    /// @note   The bit position is bounds checked by the caller (bit field set index assertion).
-    template <std::size_t WIDTH, item_layout LAYOUT = item_layout::any>
-    static constexpr bytes_word_t<WIDTH> read(std::span<const std::uint8_t> data,
-                                              std::size_t first_bit)
+    /// @brief  Read a field of run-time width, located at a run-time bit position.
+    /// @tparam TWord: the unsigned word type of the field value, at least width bits wide
+    /// @tparam LAYOUT: the layout guarantee of the field's bytes, enabling fast paths
+    /// @note   The bit range is bounds checked by the caller.
+    template <std::unsigned_integral TWord, item_layout LAYOUT = item_layout::any,
+              FieldWidth TWidth = std::size_t>
+    static constexpr TWord read(std::span<const std::uint8_t> data, std::size_t first_bit,
+                                TWidth width)
     {
-        using word = bytes_word_t<WIDTH>;
-        constexpr word mask = low_mask<word, WIDTH>();
-        const std::size_t last_bit = first_bit + WIDTH - 1;
+        const TWord mask = low_mask<TWord>(width);
+        const std::size_t last_bit = first_bit + width - 1;
         const std::size_t first_byte = first_bit / byte_bits;
         if constexpr (LAYOUT == item_layout::single_byte)
         {
-            return static_cast<word>(
+            return static_cast<TWord>(
                 // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
-                (static_cast<word>(data[first_byte]) >> shift_of(first_bit, last_bit)) & mask);
+                (static_cast<TWord>(data[first_byte]) >> shift_of(first_bit, last_bit)) & mask);
         }
         else
         {
@@ -193,12 +214,12 @@ struct byte_codec
             const std::size_t count = 1 + last_byte - first_byte;
             const unsigned shift =
                 (LAYOUT == item_layout::byte_aligned) ? 0U : shift_of(first_bit, last_bit);
-            word value = 0;
+            TWord value = 0;
             for (std::size_t k = 0; k < count; ++k)
             {
                 // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
                 const std::uint8_t byte = data[little ? (first_byte + k) : (last_byte - k)];
-                value = static_cast<word>(value | gather<word>(byte, k, shift));
+                value = static_cast<TWord>(value | gather<TWord>(byte, k, shift));
             }
             if constexpr (LAYOUT == item_layout::byte_aligned)
             {
@@ -206,19 +227,22 @@ struct byte_codec
             }
             else
             {
-                return static_cast<word>(value & mask);
+                return static_cast<TWord>(value & mask);
             }
         }
     }
 
-    /// @brief  Write a WIDTH bits wide field, located at a run-time bit position.
-    template <std::size_t WIDTH, item_layout LAYOUT = item_layout::any>
-    static constexpr void write(std::span<std::uint8_t> data, std::size_t first_bit,
-                                bytes_word_t<WIDTH> value)
+    /// @brief  Write a field of run-time width, located at a run-time bit position.
+    /// @tparam TWord: the unsigned word type of the field value, at least width bits wide
+    /// @tparam LAYOUT: the layout guarantee of the field's bytes, enabling fast paths
+    /// @note   The bit range is bounds checked by the caller.
+    template <std::unsigned_integral TWord, item_layout LAYOUT = item_layout::any,
+              FieldWidth TWidth = std::size_t>
+    static constexpr void write(std::span<std::uint8_t> data, std::size_t first_bit, TWidth width,
+                                TWord value)
     {
-        using word = bytes_word_t<WIDTH>;
-        constexpr word mask = low_mask<word, WIDTH>();
-        const std::size_t last_bit = first_bit + WIDTH - 1;
+        const TWord mask = low_mask<TWord>(width);
+        const std::size_t last_bit = first_bit + width - 1;
         const std::size_t first_byte = first_bit / byte_bits;
         const std::size_t last_byte = last_bit / byte_bits;
         const std::size_t count = 1 + last_byte - first_byte;
@@ -243,7 +267,69 @@ struct byte_codec
             }
         }
     }
+
+    /// @brief  Read a WIDTH bits wide field, located at a run-time bit position.
+    /// @note   The bit position is bounds checked by the caller (bit field set index assertion).
+    template <std::size_t WIDTH, item_layout LAYOUT = item_layout::any>
+    static constexpr bytes_word_t<WIDTH> read(std::span<const std::uint8_t> data,
+                                              std::size_t first_bit)
+    {
+        return read<bytes_word_t<WIDTH>, LAYOUT>(data, first_bit, static_width<WIDTH>{});
+    }
+
+    /// @brief  Write a WIDTH bits wide field, located at a run-time bit position.
+    template <std::size_t WIDTH, item_layout LAYOUT = item_layout::any>
+    static constexpr void write(std::span<std::uint8_t> data, std::size_t first_bit,
+                                bytes_word_t<WIDTH> value)
+    {
+        write<bytes_word_t<WIDTH>, LAYOUT>(data, first_bit, static_width<WIDTH>{}, value);
+    }
 };
+
+/// @brief  The unsigned word type that holds any bit field of value type TVal.
+template <typename TVal>
+using bytes_value_word_t = bytes_word_t<value_bits<TVal>>;
+
+/// @brief  Convert a width bits wide field word to its value type, sign extending signed integers.
+template <typename TVal, std::unsigned_integral TWord>
+constexpr TVal from_field_word(TWord word, std::size_t width)
+{
+    if constexpr (std::is_signed_v<TVal>)
+    {
+        if (width < value_bits<TWord>)
+        {
+            // flip the sign bit, then subtract it: two's complement sign extension
+            const auto sign = static_cast<TWord>(TWord{1} << (width - 1));
+            word = static_cast<TWord>(static_cast<TWord>(word ^ sign) - sign);
+        }
+    }
+    return static_cast<TVal>(word);
+}
+
+/// @brief  Check the compile-time bit range and value type of a span field.
+template <typename TVal, std::size_t FIRST_BIT, std::size_t LAST_BIT>
+constexpr void check_static_span_field()
+{
+    static_assert(BitfieldValue<TVal>,
+                  "bit field value type must be a cv-unqualified integral or enum type");
+    static_assert(BitRangeFitsValue<TVal, FIRST_BIT, LAST_BIT>,
+                  "bit field is wider than its value type");
+    static_assert(LAST_BIT - FIRST_BIT < value_bits<std::uint64_t>,
+                  "bit field is wider than the widest supported value type");
+}
+
+/// @brief  Check that a run-time bit range is valid, and fits in a byte span and in TVal.
+template <typename TVal>
+constexpr bool span_field_fits(std::span<const std::uint8_t> data, std::size_t first_bit,
+                               std::size_t last_bit)
+{
+    static_assert(BitfieldValue<TVal>,
+                  "bit field value type must be a cv-unqualified integral or enum type");
+    static_assert(value_bits<TVal> <= value_bits<std::uint64_t>,
+                  "bit field value type is wider than the widest supported value type");
+    return (first_bit <= last_bit) and (last_bit - first_bit < value_bits<TVal>) and
+           (last_bit / byte_bits < data.size());
+}
 } // namespace detail
 
 /// @brief  The bit field operations of byte arrays (see @ref bytes).
@@ -383,7 +469,7 @@ struct bytes
 
     static constexpr std::size_t size() { return SIZE; }
     [[nodiscard]] constexpr std::uint8_t* data() { return storage.data(); }
-    [[nodiscard]] constexpr std::span<const std::uint8_t> data() const { return storage.data(); }
+    [[nodiscard]] constexpr const std::uint8_t* data() const { return storage.data(); }
     [[nodiscard]] constexpr array_type& as_array() { return storage; }
     [[nodiscard]] constexpr const array_type& as_array() const { return storage; }
 
@@ -394,5 +480,112 @@ struct bytes
 
     BITFILLED_OPS_FORWARDING
 };
+
+/// @brief  Reads a bit field located at a run-time position of a byte span.
+/// @details The bit numbering is the same as of @ref bytes:
+///          - little endian: LSB0, bit N is (1 << (N % 8)) of byte (N / 8)
+///          - big endian: MSB0, bit N is (0x80 >> (N % 8)) of byte (N / 8)
+///          The bit range is checked before accessing the data, then only the bytes of
+///          the field are accessed. Signed integer values are sign extended.
+/// @tparam ENDIAN: the byte order and bit numbering convention of the bit field
+/// @tparam TVal: the value type of the bit field
+/// @param  data: the bytes containing the bit field
+/// @param  first_bit: the first bit of the field's [first_bit, last_bit] range
+/// @param  last_bit: the last bit of the field's [first_bit, last_bit] range
+/// @return the value of the bit field, or std::nullopt if first_bit > last_bit,
+///         or the range doesn't fit in data or in TVal
+template <std::endian ENDIAN, typename TVal = std::uint64_t>
+    requires((ENDIAN == std::endian::little) or (ENDIAN == std::endian::big))
+[[nodiscard]] constexpr std::optional<TVal> get_bits(std::span<const std::uint8_t> data,
+                                                     std::size_t first_bit, std::size_t last_bit)
+{
+    if (not detail::span_field_fits<TVal>(data, first_bit, last_bit))
+    {
+        return std::nullopt;
+    }
+    using word = detail::bytes_value_word_t<TVal>;
+    const std::size_t width = 1 + last_bit - first_bit;
+    return detail::from_field_word<TVal>(
+        detail::byte_codec<ENDIAN>::template read<word>(data, first_bit, width), width);
+}
+
+/// @brief  Writes a bit field located at a run-time position of a byte span.
+/// @details The bit numbering is the same as of @ref get_bits. The bit range is checked before
+///          accessing the data, then only the bytes of the field are accessed, the bits outside
+///          the field are preserved. The value is truncated to the width of the field.
+/// @tparam ENDIAN: the byte order and bit numbering convention of the bit field
+/// @tparam TVal: the value type of the bit field
+/// @param  data: the bytes containing the bit field
+/// @param  first_bit: the first bit of the field's [first_bit, last_bit] range
+/// @param  last_bit: the last bit of the field's [first_bit, last_bit] range
+/// @param  value: the new value of the bit field
+/// @return true if the field was written, false (leaving data unmodified) if
+///         first_bit > last_bit, or the range doesn't fit in data or in TVal
+template <std::endian ENDIAN, typename TVal>
+    requires((ENDIAN == std::endian::little) or (ENDIAN == std::endian::big))
+[[nodiscard]] constexpr bool set_bits(std::span<std::uint8_t> data, std::size_t first_bit,
+                                      std::size_t last_bit, TVal value)
+{
+    if (not detail::span_field_fits<TVal>(data, first_bit, last_bit))
+    {
+        return false;
+    }
+    using word = detail::bytes_value_word_t<TVal>;
+    detail::byte_codec<ENDIAN>::template write<word>(data, first_bit, 1 + last_bit - first_bit,
+                                                     static_cast<word>(value));
+    return true;
+}
+
+/// @brief  Reads a bit field located at a compile-time position of a byte span.
+/// @details Same as the run-time positioned @ref get_bits, but the bit range is a template
+///          argument, so the byte layout is resolved at compile time, with the same byte
+///          operations as the bit fields of @ref bytes. Only the span size is checked at run time.
+/// @tparam ENDIAN: the byte order and bit numbering convention of the bit field
+/// @tparam FIRST_BIT: the first bit of the field's [FIRST_BIT, LAST_BIT] range
+/// @tparam LAST_BIT: the last bit of the field's [FIRST_BIT, LAST_BIT] range
+/// @tparam TVal: the value type of the bit field
+/// @param  data: the bytes containing the bit field
+/// @return the value of the bit field, or std::nullopt if the range doesn't fit in data
+template <std::endian ENDIAN, std::size_t FIRST_BIT, std::size_t LAST_BIT,
+          typename TVal = std::uint64_t>
+    requires((ENDIAN == std::endian::little) or (ENDIAN == std::endian::big))
+[[nodiscard]] constexpr std::optional<TVal> get_bits(std::span<const std::uint8_t> data)
+{
+    detail::check_static_span_field<TVal, FIRST_BIT, LAST_BIT>();
+    if ((LAST_BIT / byte_bits) >= data.size())
+    {
+        return std::nullopt;
+    }
+    // extend from a word as wide as the value type, the field's own word may be narrower
+    return detail::from_field_word<TVal>(
+        static_cast<detail::bytes_value_word_t<TVal>>(
+            detail::byte_codec<ENDIAN>::template read<FIRST_BIT, LAST_BIT>(data)),
+        1 + LAST_BIT - FIRST_BIT);
+}
+
+/// @brief  Writes a bit field located at a compile-time position of a byte span.
+/// @details Same as the run-time positioned @ref set_bits, but the bit range is a template
+///          argument, so the byte layout is resolved at compile time, with the same byte
+///          operations as the bit fields of @ref bytes. Only the span size is checked at run time.
+/// @tparam ENDIAN: the byte order and bit numbering convention of the bit field
+/// @tparam FIRST_BIT: the first bit of the field's [FIRST_BIT, LAST_BIT] range
+/// @tparam LAST_BIT: the last bit of the field's [FIRST_BIT, LAST_BIT] range
+/// @param  data: the bytes containing the bit field
+/// @param  value: the new value of the bit field, truncated to the width of the field
+/// @return true if the field was written, false (leaving data unmodified) if the range
+///         doesn't fit in data
+template <std::endian ENDIAN, std::size_t FIRST_BIT, std::size_t LAST_BIT, typename TVal>
+    requires((ENDIAN == std::endian::little) or (ENDIAN == std::endian::big))
+[[nodiscard]] constexpr bool set_bits(std::span<std::uint8_t> data, TVal value)
+{
+    detail::check_static_span_field<TVal, FIRST_BIT, LAST_BIT>();
+    if ((LAST_BIT / byte_bits) >= data.size())
+    {
+        return false;
+    }
+    using word = detail::byte_codec<ENDIAN>::template layout<FIRST_BIT, LAST_BIT>::word;
+    detail::byte_codec<ENDIAN>::template write<FIRST_BIT, LAST_BIT>(data, static_cast<word>(value));
+    return true;
+}
 
 } // namespace bitfilled

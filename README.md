@@ -78,6 +78,15 @@ struct ipv4_header : bitfilled::bytes<20, std::endian::big>
 };
 ```
 
+Bit fields at run-time positions of byte spans, with the same bit numbering
+(`std::nullopt` / `false` if the range doesn't fit):
+```cpp
+std::optional<std::uint16_t> v = bitfilled::get_bits<std::endian::big, std::uint16_t>(span, 51, 63);
+bool written = bitfilled::set_bits<std::endian::big>(span, 51, 63, v.value());
+// positions as template arguments: the byte layout is resolved at compile time
+v = bitfilled::get_bits<std::endian::big, 51, 63, std::uint16_t>(span);
+```
+
 ### 4. Memory-mapped I/O registers
 
 The `mmreg` type serves as an accurate representation of a memory-mapped register,
