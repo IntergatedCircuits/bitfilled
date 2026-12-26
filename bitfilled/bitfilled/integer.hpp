@@ -34,66 +34,42 @@ struct integer_storage : public std::array<sized_unsigned_t<1>, SIZE>
     constexpr explicit integer_storage(T value, std::endian endianness = std::endian::native)
         : base_type()
     {
-        // if the value is signed, fill the target with sign extend bytes
-        if constexpr (std::is_signed_v<T>)
-        {
-            if (value < static_cast<T>(0))
-            {
-                std::fill(this->begin(), this->end(), sign_extend_byte);
-            }
-        }
-
-        // byteswap if the endian is not native
 #if __cpp_lib_byteswap
-        if (endianness != std::endian::native)
+        // convert directly when the sizes match: the loop below generates larger code
+        if constexpr (SIZE == sizeof(T))
         {
-            value = std::byteswap(value);
+            base_type::operator=(std::bit_cast<base_type>(
+                (endianness == std::endian::native) ? value : std::byteswap(value)));
+            return;
         }
 #endif
-        auto value_repr = std::bit_cast<std::array<sized_unsigned_t<1>, sizeof(T)>>(value);
-#if !__cpp_lib_byteswap
-        if (endianness != std::endian::native)
+        // store byte by byte: std::copy() can end up as a memmove() call when optimizing for size
+        const bool negative = std::is_signed_v<T> and (value < static_cast<T>(0));
+        const auto bits = static_cast<sized_unsigned_t<sizeof(T)>>(value);
+        for (std::size_t i = 0; i < SIZE; ++i)
         {
-            std::reverse(value_repr.begin(), value_repr.end());
-        }
-#endif
-        // transfer the bytes to the correct position
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wstringop-overflow"
-#pragma GCC diagnostic ignored "-Warray-bounds"
-#endif
-        constexpr long size_diff = (long)sizeof(T) - (long)SIZE;
-        constexpr auto min_size = std::min(sizeof(T), SIZE);
-        if (endianness == std::endian::little)
-        {
-            std::copy(value_repr.data(), value_repr.data() + min_size, this->data());
-        }
-        else
-        {
-            if constexpr (size_diff == 0)
+            // the bytes beyond the value's size hold the sign extension
+            std::uint8_t byte = negative ? sign_extend_byte : 0U;
+            if (i < sizeof(T))
             {
-                *this = value_repr;
+                byte = static_cast<std::uint8_t>(bits >> (8 * i));
             }
-            else if constexpr (size_diff > 0)
-            {
-                std::copy(value_repr.data() + size_diff, value_repr.data() + size_diff + SIZE,
-                          this->data());
-            }
-            else // size_diff < 0
-            {
-                std::copy(value_repr.data(), value_repr.data() + sizeof(T),
-                          this->data() - size_diff);
-            }
+            (*this)[(endianness == std::endian::little) ? i : SIZE - 1 - i] = byte;
         }
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
     }
 
     template <std::integral T>
     [[nodiscard]] constexpr T to_integral(std::endian endianness = std::endian::native) const
     {
+#if __cpp_lib_byteswap
+        // convert directly when the sizes match: the copying below can end up as a memcpy() call
+        // when optimizing for size
+        if constexpr (SIZE == sizeof(T))
+        {
+            const auto native = std::bit_cast<T>(*this);
+            return (endianness == std::endian::native) ? native : std::byteswap(native);
+        }
+#endif
         integer_storage<sizeof(T)> value_repr;
 
         // if the value is signed, fill the target with sign extend bytes
