@@ -145,6 +145,8 @@ struct packed_integer : public bytes<SIZE, ENDIAN>
 {
   private:
     using bytes_type = bytes<SIZE, ENDIAN>;
+
+  protected:
     using bytes_type::storage;
 
   public:

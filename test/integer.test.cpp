@@ -13,6 +13,14 @@ struct endian_type
     static constexpr auto endianness = ENDIAN;
 };
 
+// subclasses access the stored bytes directly
+struct packed_integer_with_bytes : packed_integer<std::endian::little, 2>
+{
+    using packed_integer::packed_integer;
+    [[nodiscard]] constexpr std::uint8_t high_byte() const { return this->storage[1]; }
+};
+static_assert(packed_integer_with_bytes{0x1234}.high_byte() == 0x12);
+
 template <std::endian ENDIAN, std::size_t SIZE, typename T = sized_unsigned_t<std::bit_ceil(SIZE)>>
 struct packed_integer_with_bfs : packed_integer<ENDIAN, SIZE, T>
 {
