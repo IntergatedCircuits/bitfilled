@@ -1,8 +1,23 @@
+# Publishes the single header bitfilled.hpp on the gh-pages branch, where Compiler Explorer can
+# include it by URL:
+#   main      -> dist/trunk/bitfilled.hpp
+#   tag vX.Y.Z -> dist/vX.Y.Z/bitfilled.hpp
+# The earlier versions are kept (clean: false). The header is generated and compiled by the tests'
+# CMake (tools/single_header.py, test/CMakeLists.txt), so a header that fails to compile on its own
+# isn't published.
 # template: https://github.com/Viatorus/emio/blob/main/.github/workflows/pages.yml
 name: Deploy Github Pages
 
 on:
+  push:
+    branches: [ "main" ]
+    tags: [ "v*" ]
   workflow_dispatch:
+
+# publishes one at a time, in order, all of them
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 
 jobs:
   deploy-pages:
@@ -12,17 +27,37 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # the tags, for the revision named in the header (git describe)
+          fetch-depth: 0
 
-      - name: Generate single header file
+      - name: Select the destination
+        id: dest
+        shell: bash
         run: |
-          pip install quom
-          if [[ -z "$(git tag --points-at HEAD)" ]]; then
-            DST=trunk
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            echo "dir=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          elif [[ "${GITHUB_REF}" == "refs/heads/main" ]]; then
+            echo "dir=trunk" >> "$GITHUB_OUTPUT"
           else
-            DST=$(git tag)
+            echo "::error::only main (trunk) and tags are published, not ${GITHUB_REF}"
+            exit 1
           fi
-          mkdir -p web/dist/$DST
-          quom -I bitfilled bitfilled/bitfilled.hpp web/dist/$DST/bitfilled.hpp
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install quom
+        run: pip install -r tools/requirements-single-header.txt
+
+      - name: Generate and check the single header
+        run: |
+          cmake -S . -B build -DPython3_ROOT_DIR="${pythonLocation}"
+          cmake --build build --target bitfilled-single-header-check
+          mkdir -p web/dist/${{ steps.dest.outputs.dir }}
+          cp build/test/single_header/bitfilled.hpp web/dist/${{ steps.dest.outputs.dir }}/
+          head -n 4 web/dist/${{ steps.dest.outputs.dir }}/bitfilled.hpp
 
       - name: Deploy
         uses: JamesIves/github-pages-deploy-action@v4

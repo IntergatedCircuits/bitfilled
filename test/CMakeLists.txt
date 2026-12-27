@@ -33,6 +33,7 @@ file(GLOB_RECURSE BITFILLED_HEADERS CONFIGURE_DEPENDS ${HEADER_ROOT}/*.hpp)
 # header_check/<header>.inc: the usage of a header, compiled after it, to check that the header
 # also provides what its usage needs (e.g. the types the macros expand to)
 set(HEADER_CHECK_USAGE_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/header_check)
+file(GLOB_RECURSE HEADER_CHECK_USAGES CONFIGURE_DEPENDS ${HEADER_CHECK_USAGE_ROOT}/*.inc)
 
 # compile each library header on its own (twice, to check its include guard),
 # so that every header includes everything it needs
@@ -43,6 +44,16 @@ add_header_check(${PROJECT_NAME}-header-check
     USAGE_DIR ${HEADER_CHECK_USAGE_ROOT}
     LINK ${PROJECT_NAME}-build-test
 )
+
+# the single header, compiled on its own, and with each header usage check
+include(single_header)
+bitfilled_single_header_check(TARGET ${PROJECT_NAME}-single-header-check
+    HEADERS ${BITFILLED_HEADERS}
+    USAGES ${HEADER_CHECK_USAGES}
+)
+if(TARGET ${PROJECT_NAME}-single-header-check)
+    set(BITFILLED_SINGLE_HEADER_CHECK ${PROJECT_NAME}-single-header-check)
+endif()
 
 # customizes BITFILLED_ASSERT, which must be the same in all translation units of a program
 add_executable(${PROJECT_NAME}-index-check-test index_check.test.cpp)
@@ -84,12 +95,16 @@ endif()
 
 if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     target_compile_options(${PROJECT_NAME}-build-test PUBLIC /W4 /WX /permissive-)
+    if(BITFILLED_SINGLE_HEADER_CHECK)
+        target_compile_options(${BITFILLED_SINGLE_HEADER_CHECK} PRIVATE /W4 /WX /permissive-)
+    endif()
     return()
 endif()
 
 # https://gcc.gnu.org/onlinedocs/gcc/Warning-Options.html
 # https://embeddedartistry.com/blog/2023/09/20/leveraging-your-toolchain-to-improve-security/
-foreach(TEST_TARGET ${PROJECT_NAME}-test ${PROJECT_NAME}-index-check-test ${PROJECT_NAME}-header-check)
+foreach(TEST_TARGET ${PROJECT_NAME}-test ${PROJECT_NAME}-index-check-test ${PROJECT_NAME}-header-check
+        ${BITFILLED_SINGLE_HEADER_CHECK})
 target_link_options(${TEST_TARGET}
     PRIVATE
         -fsanitize=bounds,signed-integer-overflow,address,undefined

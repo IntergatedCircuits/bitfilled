@@ -62,6 +62,10 @@ jobs:
       with:
         python-version: "3.x"
 
+    - name: Install quom
+      # for the single header check (test/CMakeLists.txt)
+      run: pip install -r tools/requirements-single-header.txt
+
     - name: Install cmsis-svd
       # for the svd2mmregmap golden tests
       if: runner.os != 'Windows'
