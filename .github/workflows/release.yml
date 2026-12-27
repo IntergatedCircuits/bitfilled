@@ -1,0 +1,40 @@
+# Creates the GitHub release of a pushed vX.Y.Z tag, with its CHANGELOG.md section as the notes, and
+# the single header attached. The tag must match the version of CMakeLists.txt. The tag's header is
+# also published on the gh-pages branch, by gh-pages.yml.
+name: Release
+
+on:
+  push:
+    tags: [ "v*" ]
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # the tags, for the revision named in the header (git describe)
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Extract the release notes
+        run: tools/release_notes.py "${GITHUB_REF_NAME}" > release-notes.md
+
+      - name: Generate and check the single header
+        run: |
+          pip install -r tools/requirements-single-header.txt
+          cmake -S . -B build -DPython3_ROOT_DIR="${pythonLocation}"
+          cmake --build build --target bitfilled-single-header-check
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "${GITHUB_REF_NAME}" build/test/single_header/bitfilled.hpp
+          --verify-tag --title "bitfilled ${GITHUB_REF_NAME}" --notes-file release-notes.md

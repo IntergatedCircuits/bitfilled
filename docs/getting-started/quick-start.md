@@ -9,7 +9,7 @@ bitfilled is header-only and needs a C++20 compiler. With CMake, fetch it and li
 include(FetchContent)
 FetchContent_Declare(bitfilled
     GIT_REPOSITORY https://github.com/IntergatedCircuits/bitfilled.git
-    GIT_TAG main
+    GIT_TAG v0.1.0
 )
 FetchContent_MakeAvailable(bitfilled)
 

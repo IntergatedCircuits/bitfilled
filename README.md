@@ -101,7 +101,7 @@ With CMake:
 
 ```cmake
 include(FetchContent)
-FetchContent_Declare(bitfilled GIT_REPOSITORY https://github.com/IntergatedCircuits/bitfilled.git GIT_TAG main)
+FetchContent_Declare(bitfilled GIT_REPOSITORY https://github.com/IntergatedCircuits/bitfilled.git GIT_TAG v0.1.0)
 FetchContent_MakeAvailable(bitfilled)
 target_link_libraries(my_target PRIVATE bitfilled::bitfilled)
 ```
@@ -127,6 +127,13 @@ Start at the [documentation index](docs/index.md).
 
 The [example](example/) directory holds complete programs, one topic each, built by CI with GCC,
 Clang and MSVC, and for Cortex-M4; see the [examples page](docs/examples.md) for the list.
+
+## Versions
+
+The [changelog](CHANGELOG.md) lists the changes of each [release](https://github.com/IntergatedCircuits/bitfilled/releases).
+There is no compatibility promise before 1.0: a minor version (0.x) may break the API, which the
+changelog points out, a patch version doesn't. From 1.0 on, versions follow
+[Semantic Versioning](https://semver.org).
 
 ## License
 

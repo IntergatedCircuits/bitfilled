@@ -20,6 +20,7 @@ included on their own; each one compiles alone (the tests check that).
 | `bitfilled/concepts.hpp` | the [concepts](concepts.md) |
 | `bitfilled/size.hpp` | `sized_unsigned_t`, `sized_signed_t`, `byte_width`, `value_bits` |
 | `bitfilled/macros.hpp` | the [macros](macros.md) |
+| `bitfilled/version.hpp` | `BITFILLED_VERSION`, `BITFILLED_VERSION_MAJOR`, `_MINOR`, `_PATCH` |
 
 `bitfield_traits.hpp` isn't included by `bitfilled.hpp`. It has compile-time traits of the layout that
 the compiler gives to standard bit fields.

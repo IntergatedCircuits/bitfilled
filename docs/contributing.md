@@ -78,3 +78,14 @@ The report is in `build/coverage/coverage/` (`index.html`, Cobertura `coverage.x
 `tools/single_header.py` amalgamates `bitfilled.hpp` with quom, adding the version banner and the
 include guard. CI publishes it to the `gh-pages` branch on every push to `main` and on every `v*`
 tag, from the same build that tests it.
+
+## Releases
+
+A change that users notice adds an entry to the `Unreleased` section of
+[`CHANGELOG.md`](../CHANGELOG.md), under `Changed` or `Removed` with how to migrate if it breaks the
+API. To release version X.Y.Z:
+
+1. Set the version in `CMakeLists.txt` and `bitfilled/bitfilled/version.hpp` (the tests compare
+   them), and rename the `Unreleased` section to `[X.Y.Z] - <date>`.
+2. Push the tag `vX.Y.Z`. The release workflow checks it against the version, and creates the GitHub
+   release with the changelog section and the single header.

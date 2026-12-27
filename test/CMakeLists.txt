@@ -11,11 +11,15 @@ target_sources(${PROJECT_NAME}-test
         integer.test.cpp
         size.test.cpp
         variable_bits.test.cpp
+        version.test.cpp
         $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:builder.test.cpp>
         $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:group.test.cpp>
         $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:mmreg.test.cpp>
         $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:span.test.cpp>
         $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:svd2mmregmap.test.cpp>
+)
+set_source_files_properties(version.test.cpp PROPERTIES COMPILE_DEFINITIONS
+    "BITFILLED_PROJECT_VERSION_MAJOR=${PROJECT_VERSION_MAJOR};BITFILLED_PROJECT_VERSION_MINOR=${PROJECT_VERSION_MINOR};BITFILLED_PROJECT_VERSION_PATCH=${PROJECT_VERSION_PATCH}"
 )
 target_link_libraries(${PROJECT_NAME}-build-test
     PUBLIC

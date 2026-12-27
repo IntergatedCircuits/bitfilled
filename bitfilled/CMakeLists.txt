@@ -15,6 +15,7 @@ set(BITFILLED_HEADERS
     ${PROJECT_NAME}/size.hpp
     ${PROJECT_NAME}/span.hpp
     ${PROJECT_NAME}/span_props.hpp
+    ${PROJECT_NAME}/version.hpp
 )
 list(TRANSFORM BITFILLED_HEADERS PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 

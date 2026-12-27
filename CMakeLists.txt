@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 project(bitfilled
-    VERSION 0.1.0
+    VERSION 0.1.0 # keep in sync with bitfilled/bitfilled/version.hpp
     LANGUAGES CXX
     DESCRIPTION "Bit fields for modern C++"
 )

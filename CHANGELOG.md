@@ -1,0 +1,65 @@
+# Changelog
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor
+version may break the API, from 1.0 on the versions follow [Semantic Versioning](https://semver.org).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-27
+
+The first versioned release.
+
+### Added
+
+- Storage types for bit fields: host integers (`host_integer`), packed integers of either endianness
+  (`packed_integer`), byte arrays (`bytes`), and memory-mapped registers (`mmreg`).
+- Bit fields at run-time positions of byte spans (`get_bits`, `set_bits`).
+- Whole bit field sets are assigned from and read as an integer.
+- Owners are constructed from field values, also at compile time, with `bitfilled::builder`.
+- Registers with write-action bits (`BF_MMREG_MODWRITE`, SVD `modifiedWriteValues`): field writes don't
+  trigger the actions of other bits, and skip reading the register when nothing needs preserving.
+  Fields declared with `BF_MMREGBITS_ACT` have a `clear()`, `set()` or `toggle()` function.
+- Write-once registers and fields (access `w1`, `rw1`), written through a copy.
+- `bf_mmr_ops` selects the bit field operations of all registers of a peripheral or namespace.
+- Bit field groups: several views of one register (`BF_MMREGVIEW`), and fields repeated at a constant
+  distance (`BF_MMREGGROUPS`).
+- Register arrays with bit field sets and groups spanning their registers (`BF_MMREGARRAY`,
+  `BF_MMREGBITSPAN`).
+- Read-only registers can be copied into RAM with a single read.
+- Concepts for the requirements between the library's layers (`bitfilled/concepts.hpp`).
+- The SVD generator `svd2mmregmap.py` covers the SVD access semantics, enumerated values, register
+  and cluster arrays, bit-band selection, and whole devices.
+- CMake package with the target `bitfilled::bitfilled`, `bitfilled/version.hpp`, and a tested single
+  header for every release.
+- Examples and [documentation](docs/index.md).
+
+### Changed
+
+- Owners must be declared with `BF_OWNER`, `BF_COPY_SUPERCLASS` or `BF_TEMPLATE_OWNER` to be copyable,
+  since bit fields can't be copied out of their owner.
+- The bit fields of big endian packed integers are numbered from the most significant bit (MSB0).
+- Bit field definitions that don't fit in their storage or value type report the cause.
+- The index check of bit field sets is done at the call site, where it costs no code for constant
+  indexes.
+
+### Deprecated
+
+These are removed in the next minor version:
+
+- The bit field operations argument of `BF_MMREG`: declare `bf_mmr_ops`.
+- Constructing bit fields from a value (designated initializers): use `bitfilled::builder`.
+- Custom bit field operations without `int_type` and `storage_bits()`.
+- The current contents of `bitfield_traits.hpp`.
+
+### Removed
+
+- `access::read_ephemeralwrite` and `is_ephemeralwrite`: use `BF_MMREG_MODWRITE`.
+
+### Fixed
+
+- Bit-band access is only used for volatile objects, and not where the bus read-modify-write would
+  trigger the write actions of other bits.
+- Register maps with `BF_MMREG_RESERVED` gaps can be constructed.
+
+[Unreleased]: https://github.com/IntergatedCircuits/bitfilled/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/IntergatedCircuits/bitfilled/releases/tag/v0.1.0

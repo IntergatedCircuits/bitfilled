@@ -8,4 +8,5 @@
 #include "bitfilled/macros.hpp"
 #include "bitfilled/mmreg.hpp"
 #include "bitfilled/span.hpp"
+#include "bitfilled/version.hpp"
 // IWYU pragma: end_exports

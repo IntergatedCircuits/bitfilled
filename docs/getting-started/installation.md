@@ -14,7 +14,7 @@ The library target is `bitfilled::bitfilled`.
 include(FetchContent)
 FetchContent_Declare(bitfilled
     GIT_REPOSITORY https://github.com/IntergatedCircuits/bitfilled.git
-    GIT_TAG main
+    GIT_TAG v0.1.0 # or main
 )
 FetchContent_MakeAvailable(bitfilled)
 target_link_libraries(my_target PRIVATE bitfilled::bitfilled)
@@ -23,7 +23,7 @@ target_link_libraries(my_target PRIVATE bitfilled::bitfilled)
 ### CPM
 
 ```cmake
-CPMAddPackage("gh:IntergatedCircuits/bitfilled#main")
+CPMAddPackage("gh:IntergatedCircuits/bitfilled@0.1.0")
 target_link_libraries(my_target PRIVATE bitfilled::bitfilled)
 ```
 
@@ -66,7 +66,8 @@ each release tag, on the
 [gh-pages branch](https://github.com/IntergatedCircuits/bitfilled/tree/gh-pages/dist):
 
 - `dist/trunk/bitfilled.hpp`: the latest commit of `main`,
-- `dist/<tag>/bitfilled.hpp`: a release.
+- `dist/<tag>/bitfilled.hpp`: a release, also attached to the
+  [GitHub release](https://github.com/IntergatedCircuits/bitfilled/releases).
 
 Download it into your project, or include it directly in Compiler Explorer, which fetches URL
 includes:
@@ -94,7 +95,7 @@ manifest:
   projects:
     - name: bitfilled
       url: https://github.com/IntergatedCircuits/bitfilled
-      revision: main
+      revision: v0.1.0
       path: modules/lib/bitfilled
 ```
 
