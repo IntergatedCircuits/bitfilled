@@ -28,6 +28,22 @@ target_link_libraries(${PROJECT_NAME}-test
 )
 add_test(NAME ${PROJECT_NAME}-test COMMAND ${PROJECT_NAME}-test)
 
+set(HEADER_ROOT ${PROJECT_SOURCE_DIR}/${PROJECT_NAME})
+file(GLOB_RECURSE BITFILLED_HEADERS CONFIGURE_DEPENDS ${HEADER_ROOT}/*.hpp)
+# header_check/<header>.inc: the usage of a header, compiled after it, to check that the header
+# also provides what its usage needs (e.g. the types the macros expand to)
+set(HEADER_CHECK_USAGE_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/header_check)
+
+# compile each library header on its own (twice, to check its include guard),
+# so that every header includes everything it needs
+include(header_check)
+add_header_check(${PROJECT_NAME}-header-check
+    LIBRARY ${PROJECT_NAME}
+    HEADERS ${BITFILLED_HEADERS} # all of them, also checking that the target lists them
+    USAGE_DIR ${HEADER_CHECK_USAGE_ROOT}
+    LINK ${PROJECT_NAME}-build-test
+)
+
 # customizes BITFILLED_ASSERT, which must be the same in all translation units of a program
 add_executable(${PROJECT_NAME}-index-check-test index_check.test.cpp)
 target_link_libraries(${PROJECT_NAME}-index-check-test
@@ -73,7 +89,7 @@ endif()
 
 # https://gcc.gnu.org/onlinedocs/gcc/Warning-Options.html
 # https://embeddedartistry.com/blog/2023/09/20/leveraging-your-toolchain-to-improve-security/
-foreach(TEST_TARGET ${PROJECT_NAME}-test ${PROJECT_NAME}-index-check-test)
+foreach(TEST_TARGET ${PROJECT_NAME}-test ${PROJECT_NAME}-index-check-test ${PROJECT_NAME}-header-check)
 target_link_options(${TEST_TARGET}
     PRIVATE
         -fsanitize=bounds,signed-integer-overflow,address,undefined
@@ -138,4 +154,32 @@ if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
             CXX_CLANG_TIDY "${CLANG_TIDY_EXE};--config-file=${PROJECT_SOURCE_DIR}/.clang-tidy"
     )
     message(STATUS "Enabled clang-tidy for ${PROJECT_NAME}-test")
+
+    # misc-include-cleaner only reports the main file of a translation unit,
+    # so each header is checked as the main file
+    if(CLANG_TIDY_EXE)
+        set(INCLUDE_CLEANER_STANDARD 20)
+        if(CMAKE_CXX_STANDARD)
+            set(INCLUDE_CLEANER_STANDARD ${CMAKE_CXX_STANDARD})
+        endif()
+        set(INCLUDE_CLEANER_STAMPS)
+        foreach(HEADER ${BITFILLED_HEADERS})
+            file(RELATIVE_PATH HEADER_INCLUDE ${HEADER_ROOT} ${HEADER})
+            string(REPLACE "/" "_" STAMP_NAME ${HEADER_INCLUDE})
+            set(STAMP ${CMAKE_CURRENT_BINARY_DIR}/include-cleaner-${STAMP_NAME}.stamp)
+            add_custom_command(OUTPUT ${STAMP}
+                COMMAND ${CLANG_TIDY_EXE} --quiet
+                    --config-file=${PROJECT_SOURCE_DIR}/.clang-tidy
+                    --checks=-*,misc-include-cleaner --warnings-as-errors=* ${HEADER}
+                    -- -x c++ -std=c++${INCLUDE_CLEANER_STANDARD} -I${HEADER_ROOT}
+                    -Wno-pragma-once-outside-header
+                COMMAND ${CMAKE_COMMAND} -E touch ${STAMP}
+                DEPENDS ${BITFILLED_HEADERS}
+                COMMENT "Checking the includes of ${HEADER_INCLUDE}"
+                VERBATIM
+            )
+            list(APPEND INCLUDE_CLEANER_STAMPS ${STAMP})
+        endforeach()
+        add_custom_target(${PROJECT_NAME}-include-cleaner ALL DEPENDS ${INCLUDE_CLEANER_STAMPS})
+    endif()
 endif()
