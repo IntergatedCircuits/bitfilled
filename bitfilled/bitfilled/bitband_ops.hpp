@@ -117,19 +117,20 @@ struct bitband
                 return base_ops::template get_field<TVal>(bf);
             }
         }
-        template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET, typename TVal>
+        template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
+                  std::size_t STRIDE = ITEM_SIZE, typename TVal>
         static BITFILLED_ALWAYS_INLINE void
-        set_item(volatile regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>& bf,
+        set_item(volatile regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>& bf,
                  std::size_t index, TVal value)
             requires(is_writeable<base_ops::access()> and !is_once<base_ops::access()>)
         {
-            using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>;
+            using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>;
             // the written bit depends on the run-time index, unless there is a single item
             if constexpr ((ITEM_SIZE == 1) and
                           alias_writeable<(ITEM_COUNT == 1) ? props::position_field(int_type{1}, 0)
                                                             : int_type{}>())
             {
-                detail::check_items<TVal, base_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+                detail::check_items<TVal, base_ops, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>();
                 props::check_index(index);
                 const auto intval = static_cast<base_ops::int_type>(value);
                 bitmemory(bf, bf.offset(index)) = intval;
@@ -139,16 +140,17 @@ struct bitband
                 base_ops::set_item(bf, index, value);
             }
         }
-        template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET>
+        template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
+                  std::size_t STRIDE = ITEM_SIZE>
         static BITFILLED_ALWAYS_INLINE TVal
-        get_item(const volatile regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>& bf,
+        get_item(const volatile regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>& bf,
                  std::size_t index)
             requires(is_readable<base_ops::access()>)
         {
             if constexpr (ITEM_SIZE == 1)
             {
-                detail::check_items<TVal, base_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
-                regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>::check_index(index);
+                detail::check_items<TVal, base_ops, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>();
+                regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>::check_index(index);
                 auto typeval = static_cast<TVal>(bitmemory(bf, bf.offset(index)));
                 return bf.sign_extend(typeval);
             }

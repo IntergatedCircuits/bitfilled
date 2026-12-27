@@ -35,7 +35,7 @@ namespace bitfilled
 #define BITFILLED_FIELDSET_PROPS_PARAM_T T
 #else
 #define BITFILLED_FIELD_PROPS_PARAM_T bitfield_props<FIRST_BIT, LAST_BIT>
-#define BITFILLED_FIELDSET_PROPS_PARAM_T regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>
+#define BITFILLED_FIELDSET_PROPS_PARAM_T regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>
 #endif
 
 /// @brief  copy const-volatile qualifiers from one reference type to another
@@ -71,7 +71,8 @@ copy_cv_t<TFrom&, TTo> descriptor_cast(TFrom& from)
 }
 
 /// @brief  The object that a bit field descriptor is located at, keeping the descriptor's
-///         cv-qualifiers: the descriptor's owner (the storage).
+///         cv-qualifiers: the descriptor's owner (the storage), or the proxy of a group array
+///         element (see @ref group_ops).
 /// @details This is the one place where a descriptor reaches memory beyond itself. It relies on
 ///          the descriptor being an empty `[[no_unique_address]]` member at the owner's address,
 ///          which @ref BitfieldOwner checks (a second descriptor of the same type would be placed
@@ -150,16 +151,17 @@ constexpr void check_field()
 
 /// @brief  Reports why a bit field set isn't @ref DefinableItems, one cause at a time.
 template <typename TVal, typename TOps, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT,
-          std::size_t OFFSET>
+          std::size_t OFFSET, std::size_t STRIDE = ITEM_SIZE>
 constexpr void check_items()
 {
     static_assert(BitfieldValue<TVal>,
                   "bit field value type must be a cv-unqualified integral or enum type");
     static_assert(ITEM_SIZE > 0, "bit field set items must be at least 1 bit wide");
     static_assert(ITEM_COUNT > 0, "bit field set must have at least 1 item");
+    static_assert(STRIDE > 0, "bit field set items must be at least 1 bit apart");
     // the checks below assume a non-empty set, don't repeat the error with a wrong cause
-    static_assert((ITEM_SIZE == 0) or (ITEM_COUNT == 0) or
-                      ItemsFitStorage<TOps, ITEM_SIZE, ITEM_COUNT, OFFSET>,
+    static_assert((ITEM_SIZE == 0) or (ITEM_COUNT == 0) or (STRIDE == 0) or
+                      ItemsFitStorage<TOps, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>,
                   "bit field set exceeds the width of its storage");
     static_assert((ITEM_SIZE == 0) or BitRangeFitsValue<TVal, 0, ITEM_SIZE - 1>,
                   "bit field set item is wider than its value type");
@@ -232,7 +234,10 @@ struct bitfield_props
 /// @tparam ITEM_SIZE: the size of each item in bits
 /// @tparam ITEM_COUNT: the number of items in the set
 /// @tparam OFFSET: the bit offset where the first (lowest position) item is located
-template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET = 0>
+/// @tparam STRIDE: the number of bits from the start of one item to the next
+///         (the item size for adjacent items, see @ref regbitfieldgroups for others)
+template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET = 0,
+          std::size_t STRIDE = ITEM_SIZE>
 struct regbitfieldset_props
     // a zero ITEM_SIZE is reported below, it mustn't be reported as a reversed range here
     : public bitfield_props<OFFSET, OFFSET + ITEM_SIZE - (ITEM_SIZE > 0 ? 1 : 0)>
@@ -243,6 +248,7 @@ struct regbitfieldset_props
   public:
     static_assert(ITEM_SIZE > 0, "bit field set items must be at least 1 bit wide");
     static_assert(ITEM_COUNT > 0, "bit field set must have at least 1 item");
+    static_assert(STRIDE > 0, "bit field set items must be at least 1 bit apart");
 
     /// @brief  Checks the item index with @ref BITFILLED_ASSERT.
     /// @details The ops call it on entry (set_item / get_item), which is inlined at the call site,
@@ -255,7 +261,7 @@ struct regbitfieldset_props
     /// @return the offset of the item at index, which must be checked with @ref check_index
     constexpr static std::size_t offset(std::size_t index)
     {
-        return base::offset() + (index * base::size_bits());
+        return base::offset() + (index * STRIDE);
     }
     template <typename T>
     constexpr static T extract_field(T memory, std::size_t index)
@@ -384,10 +390,11 @@ struct base
             constexpr auto overwritten = props::position_field(static_cast<int_type>(~int_type{}));
             setter(ptr, props::insert_field(write_base<overwritten>(ptr), value));
         }
-        template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET, typename Tptr>
+        template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
+                  std::size_t STRIDE, typename Tptr>
         static void write_item(Tptr& ptr, std::size_t index, int_type value)
         {
-            using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>;
+            using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>;
             // the overwritten bits depend on the run-time index, unless there is a single item
             constexpr auto overwritten =
                 (ITEM_COUNT == 1) ? props::position_field(static_cast<int_type>(~int_type{}), 0)
@@ -464,45 +471,51 @@ struct base
             return bitfield_props<FIRST_BIT, LAST_BIT>::sign_extend(typeval);
         }
 
-        template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET, typename TVal>
+        template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
+                  std::size_t STRIDE = ITEM_SIZE, typename TVal>
         static BITFILLED_ALWAYS_INLINE void set_item(BITFILLED_FIELDSET_PROPS_PARAM_T& bf,
                                                      std::size_t index, TVal value)
             requires(is_writeable<bitfield_ops::access()>)
         {
-            detail::check_items<TVal, bitfield_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
-            regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>::check_index(index);
-            write_item<ITEM_SIZE, ITEM_COUNT, OFFSET>(bf, index, static_cast<int_type>(value));
+            detail::check_items<TVal, bitfield_ops, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>();
+            regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>::check_index(index);
+            write_item<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>(bf, index,
+                                                              static_cast<int_type>(value));
         }
-        template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET, typename TVal>
+        template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
+                  std::size_t STRIDE = ITEM_SIZE, typename TVal>
         static BITFILLED_ALWAYS_INLINE void set_item(volatile BITFILLED_FIELDSET_PROPS_PARAM_T& bf,
                                                      std::size_t index, TVal value)
             requires(is_writeable<bitfield_ops::access()> and
                      // write-once registers are written whole, fields only on a copy
                      !is_once<bitfield_ops::access()>)
         {
-            detail::check_items<TVal, bitfield_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
-            regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>::check_index(index);
-            write_item<ITEM_SIZE, ITEM_COUNT, OFFSET>(bf, index, static_cast<int_type>(value));
+            detail::check_items<TVal, bitfield_ops, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>();
+            regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>::check_index(index);
+            write_item<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>(bf, index,
+                                                              static_cast<int_type>(value));
         }
 
-        template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET>
+        template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
+                  std::size_t STRIDE = ITEM_SIZE>
         static BITFILLED_ALWAYS_INLINE TVal get_item(const BITFILLED_FIELDSET_PROPS_PARAM_T& bf,
                                                      std::size_t index)
             requires(is_readable<bitfield_ops::access()>)
         {
-            using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>;
-            detail::check_items<TVal, bitfield_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+            using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>;
+            detail::check_items<TVal, bitfield_ops, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>();
             props::check_index(index);
             auto typeval = static_cast<TVal>(props::extract_field(getter(bf), index));
             return props::sign_extend(typeval);
         }
-        template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET>
+        template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
+                  std::size_t STRIDE = ITEM_SIZE>
         static BITFILLED_ALWAYS_INLINE TVal
         get_item(const volatile BITFILLED_FIELDSET_PROPS_PARAM_T& bf, std::size_t index)
             requires(is_readable<bitfield_ops::access()>)
         {
-            using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>;
-            detail::check_items<TVal, bitfield_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+            using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>;
+            detail::check_items<TVal, bitfield_ops, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>();
             props::check_index(index);
             auto typeval = static_cast<TVal>(props::extract_field(getter(bf), index));
             return props::sign_extend(typeval);

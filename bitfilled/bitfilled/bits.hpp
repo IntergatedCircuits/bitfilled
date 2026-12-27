@@ -386,13 +386,13 @@ struct regbitfieldset
     template <bool VOLATILE>
     static constexpr bool reads_items =
         is_readable<access_rights> and
-        ReadsItems<TOps, T, ITEM_SIZE, ITEM_COUNT, OFFSET, VOLATILE>;
+        ReadsItems<TOps, T, ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_SIZE, VOLATILE>;
     /// whether the items can be written (of a volatile owner if VOLATILE):
     /// write-once storage is written whole, its fields only on a (non-volatile) copy
     template <bool VOLATILE>
     static constexpr bool writes_items =
         is_writeable<access_rights> and not(VOLATILE and is_once<access_rights>) and
-        WritesItems<TOps, T, ITEM_SIZE, ITEM_COUNT, OFFSET, VOLATILE>;
+        WritesItems<TOps, T, ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_SIZE, VOLATILE>;
     /// whether all items can be read at once, as an integer
     template <bool VOLATILE>
     static constexpr bool reads_whole =

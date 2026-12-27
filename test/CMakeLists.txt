@@ -11,6 +11,7 @@ target_sources(${PROJECT_NAME}-test
         integer.test.cpp
         size.test.cpp
         variable_bits.test.cpp
+        $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:group.test.cpp>
         $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:mmreg.test.cpp>
 )
 target_link_libraries(${PROJECT_NAME}-build-test

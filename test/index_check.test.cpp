@@ -42,6 +42,19 @@ struct bb_set
     BF_COPY_SUPERCLASS(bb_set)
     BF_MMREGBITSET(bool, rw, 1, 3, 4) LINES;
 };
+// bit field groups aren't supported on MSVC either
+template <typename bf_ops>
+struct pair_group
+{
+    BF_GROUP(pair_group);
+    BF_BITS(bool, 0) A;
+    BF_BITSET(bool, 1, 2, 1) B;
+};
+struct host_groups : bitfilled::host_integer<std::uint32_t>
+{
+    BF_OWNER(host_groups)
+    BF_GROUPS(pair_group, 3, 8) G;
+};
 #endif
 
 /// @return the number of index check failures of the access
@@ -62,6 +75,15 @@ int main()
         expect(that % failures_of([&] { h.NIBBLES[2] = 5; }) == 0U);
         expect(that % failures_of([&] { [[maybe_unused]] std::uint8_t v = h.NIBBLES[2]; }) == 0U);
         expect(that % static_cast<std::uint32_t>(h) == 0x0000'5000U);
+
+#ifndef _MSC_VER
+        // the last element and its last item
+        host_groups g{};
+        expect(that % failures_of([&] { g.G[2].A = true; }) == 0U);
+        expect(that % failures_of([&] { g.G[2].B[1] = true; }) == 0U);
+        expect(that % failures_of([&] { [[maybe_unused]] bool v = g.G[2].B[1]; }) == 0U);
+        expect(that % static_cast<std::uint32_t>(g) == 0x0005'0000U);
+#endif
     };
     "out of range indexes fail the check"_test = []
     {
@@ -84,6 +106,13 @@ int main()
         copy = 0;
         expect(that % failures_of([&] { copy.LINES[3] = true; }) == 1U);
         expect(that % failures_of([&] { [[maybe_unused]] bool v = copy.LINES[3]; }) == 1U);
+
+        // group arrays check the element index, and the item index of their sets
+        host_groups g{};
+        expect(that % failures_of([&] { g.G[3].A = true; }) != 0U);
+        expect(that % failures_of([&] { [[maybe_unused]] bool v = g.G[3].A; }) != 0U);
+        expect(that % failures_of([&] { g.G[0].B[2] = true; }) == 1U);
+        expect(that % failures_of([&] { [[maybe_unused]] bool v = g.G[0].B[2]; }) == 1U);
 #endif
     };
 }

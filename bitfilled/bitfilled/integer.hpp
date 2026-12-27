@@ -8,9 +8,9 @@
 #include <cstddef>
 #include <cstdint>
 #include "bitfilled/base_ops.hpp"
-#include "bitfilled/bits.hpp" // IWYU pragma: keep (the field types of the macros)
 #include "bitfilled/bytes.hpp"
 #include "bitfilled/concepts.hpp"
+#include "bitfilled/group.hpp" // IWYU pragma: keep (the field types of the macros)
 #include "bitfilled/macros.hpp"
 #include "bitfilled/size.hpp"
 

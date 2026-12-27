@@ -62,7 +62,7 @@ consteval bool definable_items()
 #define BF_TEST_VALID(TYPE, EXPR)                                                                  \
     std::is_invocable_v<decltype([](auto& self) -> decltype((void)(EXPR)) {}), TYPE&>
 
-/// @brief  The type of the MEMBER (e.g. `FIELD`) of a TYPE
+/// @brief  The type of the MEMBER (e.g. `FIELD`, `VIEW.FIELD` or `GROUPS[0].FIELD`) of a TYPE
 ///         object (e.g. `volatile reg`), with the cv-qualifiers it is accessed with, for the
 ///         descriptor concepts:
 ///         `bitfilled::WritableField<BF_TEST_MEMBER_T(volatile reg, EN)>`

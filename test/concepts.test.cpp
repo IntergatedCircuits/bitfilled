@@ -165,7 +165,7 @@ static_assert(BitfieldStorage<grown_owner> and not BitfieldOwner<grown_owner>);
 static_assert(BitfieldStorage<destructing_owner> and not BitfieldOwner<destructing_owner>);
 
 // ---------------------------------------------------------------------------------------------
-// ValidWriteMasks
+// ValidWriteMasks, GroupsFitStorage
 
 using u32 = std::uint32_t;
 static_assert(ValidWriteMasks<u32{0x1}, u32{0x2}>);
@@ -177,6 +177,14 @@ static_assert(not ValidWriteMasks<u32{0}, u32{0x2}, u32{0x3}>);
 static_assert(not ValidWriteMasks<u32{0x1}, std::uint16_t{0x2}>, "masks of different types");
 static_assert(not ValidWriteMasks<1.0, 2.0>, "not integral");
 
+using ops32 = host_integer<std::uint32_t>::bf_ops;
+static_assert(GroupsFitStorage<ops32, 1, 32>);
+static_assert(GroupsFitStorage<ops32, 32, 1>);
+static_assert(GroupsFitStorage<ops32, 4, 10>);
+static_assert(not GroupsFitStorage<ops32, 33, 1>);
+static_assert(not GroupsFitStorage<ops32, 2, 32>);
+static_assert(not GroupsFitStorage<ops32, 0, 1>);
+static_assert(not GroupsFitStorage<ops32, 1, 0>);
 
 // ---------------------------------------------------------------------------------------------
 // DefinableField, DefinableItems
@@ -197,6 +205,8 @@ __extension__ using int128 = __int128;
 static_assert(not DefinableField<int128, bytes20_ops, 0, 64>);
 #endif
 static_assert(DefinableItems<std::uint8_t, ops8, 2, 4, 0>);
+static_assert(DefinableItems<bool, ops8, 1, 4, 1, 2>, "strided: items at bits 1, 3, 5, 7");
+static_assert(not DefinableItems<bool, ops8, 1, 4, 2, 2>, "strided: exceeds storage");
 static_assert(not DefinableItems<bool, ops8, 2, 4, 0>, "item exceeds value type");
 static_assert(not DefinableItems<std::uint8_t, ops8, 0, 4, 0>, "zero sized items");
 static_assert(not DefinableItems<std::uint8_t, ops8, 4, 0, 0>, "no items");
@@ -277,7 +287,7 @@ static_assert(ReadsField<act_ops, std::uint8_t, 8, 15> and
               ReadsField<act_ops, std::uint8_t, 8, 15, true>);
 static_assert(WritesField<act_ops, std::uint8_t, 16, 23, true>);
 static_assert(ReadsItems<act_ops, bool, 1, 4, 24> and
-              WritesItems<act_ops, bool, 1, 4, 24, true>);
+              WritesItems<act_ops, bool, 1, 4, 24, 1, true>);
 using r_ops = mmreg<std::uint32_t, access::r>::bf_ops;
 static_assert(ReadsField<r_ops, bool, 0, 0, true> and not WritesField<r_ops, bool, 0, 0>);
 static_assert(ReadsItems<r_ops, bool, 1, 4, 0> and not WritesItems<r_ops, bool, 1, 4, 0>);
@@ -287,13 +297,13 @@ static_assert(WritesField<w_ops, bool, 0, 0, true> and not ReadsField<w_ops, boo
 using w1_ops = mmreg<std::uint32_t, access::w1>::bf_ops;
 static_assert(WritesField<w1_ops, bool, 0, 0> and not WritesField<w1_ops, bool, 0, 0, true>);
 static_assert(WritesItems<w1_ops, bool, 1, 4, 0> and
-              not WritesItems<w1_ops, bool, 1, 4, 0, true>);
+              not WritesItems<w1_ops, bool, 1, 4, 0, 1, true>);
 // bit-banding operations hide the volatile base operations, with the same interface
 using bitband_ops = bitband<0x4000'0000>::bitfield_ops<mmreg<std::uint32_t>>;
 static_assert(ReadsField<bitband_ops, bool, 3, 3, true> and
               WritesField<bitband_ops, bool, 3, 3, true>);
-static_assert(ReadsItems<bitband_ops, bool, 1, 8, 0, true> and
-              WritesItems<bitband_ops, bool, 1, 8, 0, true>);
+static_assert(ReadsItems<bitband_ops, bool, 1, 8, 0, 2, true> and
+              WritesItems<bitband_ops, bool, 1, 8, 0, 2, true>);
 using pdu_ops = pdu::bf_ops;
 static_assert(ReadsField<pdu_ops, std::uint8_t, 0, 7> and
               not ReadsField<pdu_ops, std::uint8_t, 0, 7, true>);

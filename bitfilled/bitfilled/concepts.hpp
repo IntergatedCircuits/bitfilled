@@ -25,7 +25,7 @@ namespace bitfilled
 // The location properties of the fields, which the operations take (defined in base_ops.hpp).
 template <std::size_t FIRST_BIT, std::size_t LAST_BIT>
 struct bitfield_props;
-template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET>
+template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET, std::size_t STRIDE>
 struct regbitfieldset_props;
 
 // ---------------------------------------------------------------------------------------------
@@ -112,7 +112,7 @@ constexpr std::size_t ops_storage_bits()
 } // namespace detail
 
 /// @brief  The bit field operations, which the bit field descriptors (@ref regbitfield,
-///         @ref regbitfieldset) use to access the storage of their owner.
+///         @ref regbitfieldset, @ref regbitfieldgroups) use to access the storage of their owner.
 /// @details Checked here when present, operations without them are deprecated (the next minor
 ///          version requires them):
 ///          - `int_type`: the integral type that the operations exchange whole storage
@@ -177,10 +177,10 @@ concept WritesField =
 /// @brief  The bit field operations read the items of a bit field set as TVal
 ///         (of a volatile owner if VOLATILE): `get_item<TVal>(const regbitfieldset_props&, index)`.
 template <typename TOps, typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT,
-          std::size_t OFFSET, bool VOLATILE = false>
+          std::size_t OFFSET, std::size_t STRIDE = ITEM_SIZE, bool VOLATILE = false>
 concept ReadsItems =
     FieldOps<TOps> and
-    requires(const detail::ops_param_t<regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>,
+    requires(const detail::ops_param_t<regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>,
                                        VOLATILE>& props,
              std::size_t index) {
         { TOps::template get_item<TVal>(props, index) } -> std::same_as<TVal>;
@@ -189,10 +189,10 @@ concept ReadsItems =
 /// @brief  The bit field operations write the items of a bit field set from TVal
 ///         (of a volatile owner if VOLATILE): `set_item(regbitfieldset_props&, index, TVal)`.
 template <typename TOps, typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT,
-          std::size_t OFFSET, bool VOLATILE = false>
+          std::size_t OFFSET, std::size_t STRIDE = ITEM_SIZE, bool VOLATILE = false>
 concept WritesItems =
     FieldOps<TOps> and
-    requires(detail::ops_param_t<regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>,
+    requires(detail::ops_param_t<regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>,
                                  VOLATILE>& props,
              std::size_t index, TVal value) { TOps::set_item(props, index, value); };
 
@@ -246,14 +246,23 @@ template <typename TOps, std::size_t FIRST_BIT, std::size_t LAST_BIT>
 concept BitRangeFitsStorage =
     FieldOps<TOps> and (FIRST_BIT <= LAST_BIT) and (LAST_BIT < detail::ops_storage_bits<TOps>());
 
-/// @brief  A bit field set of ITEM_COUNT items, each ITEM_SIZE bits wide, starting at OFFSET
+/// @brief  A bit field set of ITEM_COUNT items, each ITEM_SIZE bits wide, starting at OFFSET,
+///         with STRIDE bits from the start of one item to the next,
 ///         is non-empty, and fits within the storage of the bit field operations.
-///         (The total size is not computed, as ITEM_SIZE * ITEM_COUNT could wrap around.)
-template <typename TOps, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET>
+///         (The total size is not computed, as STRIDE * ITEM_COUNT could wrap around.)
+template <typename TOps, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
+          std::size_t STRIDE = ITEM_SIZE>
 concept ItemsFitStorage =
-    FieldOps<TOps> and (ITEM_SIZE > 0) and (ITEM_COUNT > 0) and
+    FieldOps<TOps> and (ITEM_SIZE > 0) and (ITEM_COUNT > 0) and (STRIDE > 0) and
     (OFFSET < detail::ops_storage_bits<TOps>()) and
-    (ITEM_COUNT <= (detail::ops_storage_bits<TOps>() - OFFSET) / ITEM_SIZE);
+    (ITEM_SIZE <= detail::ops_storage_bits<TOps>() - OFFSET) and
+    (ITEM_COUNT - 1 <= (detail::ops_storage_bits<TOps>() - OFFSET - ITEM_SIZE) / STRIDE);
+
+/// @brief  COUNT bit field groups, STRIDE bits apart, start within the storage of the bit field
+///         operations (the fields of each group are checked against the storage left to them).
+template <typename TOps, std::size_t COUNT, std::size_t STRIDE>
+concept GroupsFitStorage = FieldOps<TOps> and (COUNT > 0) and (STRIDE > 0) and
+                           ((COUNT - 1) <= (detail::ops_storage_bits<TOps>() - 1) / STRIDE);
 
 /// @brief  The value type can represent all bits of the bit range [FIRST_BIT, LAST_BIT].
 template <typename T, std::size_t FIRST_BIT, std::size_t LAST_BIT>
@@ -272,16 +281,16 @@ concept DefinableField = BitfieldValue<T> and BitRangeFitsStorage<TOps, FIRST_BI
 ///         (see @ref ItemsFitStorage): the items fit in the storage, and the width of an item fits
 ///         in both the value type and the integer type of the operations.
 template <typename T, typename TOps, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT,
-          std::size_t OFFSET>
+          std::size_t OFFSET, std::size_t STRIDE = ITEM_SIZE>
 concept DefinableItems =
-    BitfieldValue<T> and ItemsFitStorage<TOps, ITEM_SIZE, ITEM_COUNT, OFFSET> and
+    BitfieldValue<T> and ItemsFitStorage<TOps, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE> and
     BitRangeFitsValue<T, 0, ITEM_SIZE - 1> and
     BitRangeFitsValue<detail::ops_int_t<TOps>, 0, ITEM_SIZE - 1>;
 
 // ---------------------------------------------------------------------------------------------
 // bit field descriptors
 
-/// @brief  Every bit field descriptor (field, set) is an empty, stateless
+/// @brief  Every bit field descriptor (field, set, view, group array) is an empty, stateless
 ///         member of its owner: constructing or destroying it executes no code, and it can't be
 ///         copied or moved out of its owner, as a detached copy would access memory beyond itself.
 template <typename F>

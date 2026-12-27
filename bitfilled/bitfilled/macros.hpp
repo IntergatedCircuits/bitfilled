@@ -126,6 +126,62 @@
                                                       ITEM_SIZE, ITEM_COUNT, OFFSET,               \
                                                       ::bitfilled::write_action::ACTION>
 
+/// @brief  Declares the current class template as a bit field group: a set of bit fields, which is
+///         placed in an owner as a view (@ref BF_VIEW), or repeated as a group array
+///         (@ref BF_GROUPS). Must precede the bit fields.
+/// @details The group is a class template of its bit field operations, named `bf_ops`, so that the
+///          bit field macros can be used in it, e.g.:
+///          template <typename bf_ops>
+///          struct channel {
+///              BF_GROUP(channel);
+///              BF_MMREGBITS(bool, rw, 0) ENABLE;
+///          };
+///          The field positions are absolute bit positions in the owner's storage (in a group
+///          array, the positions of element 0). Like a bit field, the group can only be copied by
+///          its parent (the owner of a view), so it can't be detached from it. Its copy assignment
+///          copies the values of its fields.
+/// @param NAME the current class template name
+// the macro arguments are type and template names, which can't be parenthesized
+// NOLINTBEGIN(bugprone-macro-parentheses)
+#define BF_GROUP(NAME)                                                                             \
+  private:                                                                                         \
+    friend ::bitfilled::detail::parent_of<bf_ops>::type;                                           \
+    explicit constexpr NAME(const NAME&) = default;                                                \
+                                                                                                   \
+  public:                                                                                          \
+    constexpr NAME() = default;                                                                    \
+    ~NAME() = default;                                                                             \
+    NAME(NAME&) = delete;                                                                          \
+    NAME(NAME&&) = delete;                                                                         \
+    NAME& operator=(const NAME&) = default;                                                        \
+    NAME& operator=(NAME&&) = delete
+
+/// @brief  Places a bit field group (see @ref BF_GROUP) in its owner, as a view of the owner's
+///         storage. The views of an owner may overlap.
+/// @param GROUP the bit field group template
+#define BF_VIEW(GROUP)                                                                             \
+    [[no_unique_address]] GROUP<                                                                   \
+        ::bitfilled::view_ops<bf_ops, GROUP, ::bitfilled::access::readwrite>>
+
+/// @brief  Places a bit field group (see @ref BF_GROUP) in its register, as a view of the
+///         register, with the given access rights, which limit the access rights of its fields.
+/// @param GROUP the bit field group template
+/// @param ACCESS the access type (e.g., rw, r, w)
+#define BF_MMREGVIEW(GROUP, ACCESS)                                                                \
+    [[no_unique_address]] GROUP<::bitfilled::view_ops<bf_ops, GROUP, ::bitfilled::access::ACCESS>>
+
+/// @brief  Declares an array of COUNT bit field groups (see @ref BF_GROUP) within the owner's
+///         storage, STRIDE bits apart, see @ref bitfilled::regbitfieldgroups.
+/// @param GROUP the bit field group template, with fields at the positions of element 0
+#define BF_GROUPS(GROUP, COUNT, STRIDE)                                                            \
+    [[no_unique_address]] ::bitfilled::regbitfieldgroups<                                          \
+        GROUP, bf_ops, ::bitfilled::access::readwrite, COUNT, STRIDE>
+
+/// @brief  Declares an array of COUNT bit field groups within the register, STRIDE bits apart,
+///         with the given access rights, see @ref BF_GROUPS.
+#define BF_MMREGGROUPS(GROUP, ACCESS, COUNT, STRIDE)                                               \
+    [[no_unique_address]] ::bitfilled::regbitfieldgroups<                                          \
+        GROUP, bf_ops, ::bitfilled::access::ACCESS, COUNT, STRIDE>
 // NOLINTEND(bugprone-macro-parentheses)
 
 #endif

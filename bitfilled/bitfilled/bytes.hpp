@@ -12,8 +12,8 @@
 #include <span>
 #include <utility>
 #include "bitfilled/base_ops.hpp"
-#include "bitfilled/bits.hpp" // IWYU pragma: keep (the field types of the macros)
 #include "bitfilled/concepts.hpp"
+#include "bitfilled/group.hpp" // IWYU pragma: keep (the field types of the macros)
 #include "bitfilled/macros.hpp"
 #include "bitfilled/size.hpp"
 #include <type_traits>
@@ -353,14 +353,16 @@ struct bytes_ops
   protected:
     using codec = detail::byte_codec<T::endianness>;
 
-    template <std::size_t ITEM_SIZE, std::size_t OFFSET>
+    template <std::size_t ITEM_SIZE, std::size_t OFFSET, std::size_t STRIDE>
     static constexpr detail::item_layout items_layout()
     {
-        if constexpr (((byte_bits % ITEM_SIZE) == 0) and ((OFFSET % ITEM_SIZE) == 0))
+        if constexpr (((byte_bits % ITEM_SIZE) == 0) and ((OFFSET % ITEM_SIZE) == 0) and
+                      ((STRIDE % ITEM_SIZE) == 0))
         {
             return detail::item_layout::single_byte;
         }
-        else if constexpr (((ITEM_SIZE % byte_bits) == 0) and ((OFFSET % byte_bits) == 0))
+        else if constexpr (((ITEM_SIZE % byte_bits) == 0) and ((OFFSET % byte_bits) == 0) and
+                           ((STRIDE % byte_bits) == 0))
         {
             return detail::item_layout::byte_aligned;
         }
@@ -408,27 +410,29 @@ struct bytes_ops
         }
     }
 
-    template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET, typename TVal>
+    template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
+              std::size_t STRIDE = ITEM_SIZE, typename TVal>
     static BITFILLED_ALWAYS_INLINE void set_item(BITFILLED_FIELDSET_PROPS_PARAM_T& bf,
                                                  std::size_t index, TVal value)
     {
-        using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>;
-        detail::check_items<TVal, bytes_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+        using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>;
+        detail::check_items<TVal, bytes_ops, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>();
         props::check_index(index);
-        codec::template write<ITEM_SIZE, items_layout<ITEM_SIZE, OFFSET>()>(
+        codec::template write<ITEM_SIZE, items_layout<ITEM_SIZE, OFFSET, STRIDE>()>(
             owner(bf).as_array(), props::offset(index),
             static_cast<detail::bytes_word_t<ITEM_SIZE>>(value));
     }
 
-    template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET>
+    template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
+              std::size_t STRIDE = ITEM_SIZE>
     static BITFILLED_ALWAYS_INLINE TVal get_item(const BITFILLED_FIELDSET_PROPS_PARAM_T& bf,
                                                  std::size_t index)
     {
-        using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>;
-        detail::check_items<TVal, bytes_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+        using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>;
+        detail::check_items<TVal, bytes_ops, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>();
         props::check_index(index);
         auto typeval = static_cast<TVal>(
-            codec::template read<ITEM_SIZE, items_layout<ITEM_SIZE, OFFSET>()>(
+            codec::template read<ITEM_SIZE, items_layout<ITEM_SIZE, OFFSET, STRIDE>()>(
                 owner(bf).as_array(), props::offset(index)));
         return props::sign_extend(typeval);
     }

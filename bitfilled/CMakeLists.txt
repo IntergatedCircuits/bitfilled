@@ -8,6 +8,7 @@ target_sources(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}/bits.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}/bytes.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}/concepts.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}/group.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}/integer.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}/macros.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}/mmreg.hpp

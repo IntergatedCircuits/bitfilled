@@ -5,8 +5,8 @@
 #include <cstddef>
 #include "bitfilled/access.hpp"
 #include "bitfilled/base_ops.hpp"
-#include "bitfilled/bits.hpp" // IWYU pragma: keep (the field types of the macros)
 #include "bitfilled/concepts.hpp"
+#include "bitfilled/group.hpp" // IWYU pragma: keep (the field types of the macros)
 #include "bitfilled/macros.hpp"
 #include "bitfilled/size.hpp"
 

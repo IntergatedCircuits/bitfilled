@@ -412,6 +412,20 @@ struct bitband_fill_sr
 static_assert(sizeof(bitband_fill_reg) == sizeof(std::uint32_t));
 static_assert(sizeof(bitband_fill_sr) == sizeof(std::uint32_t));
 static_assert(bitfilled_test::passive_owner<bitband_sr>);
+// bit field group arrays use the bit-band ops of their register for their strided items
+template <typename bf_ops>
+struct bitband_channel
+{
+    BF_GROUP(bitband_channel);
+    BF_MMREGBITS(bool, rw, 0) EN;
+    BF_MMREGBITS(std::uint8_t, rw, 1, 3) MODE;
+};
+struct bitband_groups : bitfilled::mmreg<std::uint32_t, access::rw, test_bitband>
+{
+    BF_COPY_SUPERCLASS(bitband_groups)
+    BF_MMREGGROUPS(bitband_channel, rw, 4, 8) CH;
+};
+static_assert(sizeof(bitband_groups) == sizeof(std::uint32_t));
 struct bitband_reg : bitfilled::mmreg<std::uint32_t, access::rw, test_bitband>
 {
     BF_COPY_SUPERCLASS(bitband_reg)
@@ -787,6 +801,21 @@ const suite<"mmreg"> mmreg = []
         expect(that % alias_region::word(&fill, 9) == 1U);
         expect(that % alias_region::word(&fill, 7) == 1U);
         expect(that % fill_storage == 0U);
+
+        // single-bit fields of group array elements use the alias of the indexed element's bit
+        std::uint32_t groups_storage = 0;
+        auto& groups = reinterpret_cast<volatile bitband_groups&>(groups_storage);
+        volatile std::size_t index = 2;
+        groups.CH[index].EN = true;
+        expect(that % alias_region::word(&groups, 16) == 1U);
+        expect(that % groups_storage == 0U);
+        alias_region::word(&groups, 24) = 1;
+        expect(that % bitfilled_test::value_of(groups.CH[3].EN) == true);
+        // multi-bit fields use the owner
+        index = 1;
+        groups.CH[index].MODE = 0x5U;
+        expect(that % groups_storage == 0x0000'0A00U);
+        expect(that % bitfilled_test::value_of(groups.CH[index].MODE) == 0x5U);
     };
 #endif
 };
