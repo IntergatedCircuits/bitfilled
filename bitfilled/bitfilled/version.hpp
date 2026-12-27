@@ -6,7 +6,7 @@
 ///         (checked by the tests). Before 1.0, a minor version may break the API.
 
 #define BITFILLED_VERSION_MAJOR 0
-#define BITFILLED_VERSION_MINOR 1
+#define BITFILLED_VERSION_MINOR 2
 #define BITFILLED_VERSION_PATCH 0
 
 /// @brief  The version as a single number to compare: 10000 * major + 100 * minor + patch,
