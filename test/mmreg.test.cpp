@@ -4,6 +4,9 @@
 #include <boost/ut.hpp>
 #include <type_traits>
 #include <utility>
+#ifdef __linux__
+#include <sys/mman.h>
+#endif
 
 using namespace bitfilled;
 using namespace boost::ut;
@@ -117,6 +120,84 @@ static_assert(not BF_TEST_VALID(volatile rw_reg,
 
 static_assert(not BF_TEST_VALID(volatile w_reg, self = std::declval<const w_reg&>()));
 
+// bit-band ops: the alias region doesn't exist on the host, these types only exercise the paths
+// that must not use it (any alias access would crash)
+using test_bitband = bitfilled::bitband<0x4000'0000>;
+struct bitband_int : bitfilled::host_integer<std::uint32_t, test_bitband>
+{
+    BF_COPY_SUPERCLASS(bitband_int)
+    BF_BITS(bool, 3) FLAG;
+    BF_BITSET(bool, 1, 4, 8) LINES;
+};
+static_assert(sizeof(bitband_int) == sizeof(std::uint32_t));
+struct bitband_reg : bitfilled::mmreg<std::uint32_t, access::rw, test_bitband>
+{
+    BF_COPY_SUPERCLASS(bitband_reg)
+    BF_MMREGBITS(bool, rw, 3) FLAG;
+    BF_MMREGBITS(bool, rw, 9) EN;
+    BF_MMREGBITS(std::uint8_t, rw, 4, 7) MODE;
+    BF_MMREGBITSET(bool, rw, 1, 4, 16) LINES;
+};
+
+#ifdef __linux__
+/// @brief  An emulation of the bit-band alias region of test_bitband, to observe alias accesses.
+/// @details On Cortex-M3/M4, the bit-band alias region maps every bit of the bit-band region to
+///          a 32-bit word of its own: writing 0 or 1 to the word clears or sets the bit, reading
+///          it returns the bit. For test_bitband (bitband<0x4000'0000>), the alias region starts
+///          at 0x4200'0000, and the word of bit N of the byte at A is at
+///          0x4200'0000 + (A & 0xF'FFFF) * 32 + N * 4. The host has no such region, so an alias
+///          access would hit unmapped memory and crash the test.
+///
+///          mmap() asks the operating system to map memory into the address space of the
+///          process. Here it maps zero-filled (MAP_ANONYMOUS), private (MAP_PRIVATE), readable and
+///          writeable (PROT_READ | PROT_WRITE) memory exactly at 0x4200'0000, and refuses
+///          (MAP_FIXED_NOREPLACE) instead of replacing anything already mapped there.
+///          The mapping covers the alias words of the whole 1 MiB bit-band region (32 MiB),
+///          as the test objects can be anywhere in memory (only the low 20 bits of their address
+///          are used, just as on the hardware). munmap() releases the memory.
+///
+///          The alias accesses of the bit-band ops then read and write this plain memory,
+///          and the test reads and writes the same words through word(). Unlike on hardware,
+///          the alias words and the owners are unrelated memory: an alias write doesn't change
+///          the owner, and an alias read doesn't see the owner's bits. That's what makes the
+///          tests tell apart whether a field was accessed through the alias or through its owner.
+class alias_region
+{
+    static constexpr std::uintptr_t address = 0x4200'0000;
+    static constexpr std::size_t size = std::size_t{0x10'0000} << 5U; // 1 MiB * 32 bits / byte
+
+    void* memory_;
+
+  public:
+    alias_region()
+        : memory_(::mmap(reinterpret_cast<void*>(address), size, PROT_READ | PROT_WRITE,
+                         MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0))
+    {}
+    ~alias_region()
+    {
+        if (mapped())
+        {
+            ::munmap(memory_, size);
+        }
+    }
+    alias_region(const alias_region&) = delete;
+    alias_region& operator=(const alias_region&) = delete;
+    alias_region(alias_region&&) = delete;
+    alias_region& operator=(alias_region&&) = delete;
+
+    /// @return whether the region is mapped (mmap() returns MAP_FAILED on failure, and a
+    ///         different address if the kernel predates MAP_FIXED_NOREPLACE and the address is
+    ///         taken)
+    [[nodiscard]] bool mapped() const { return memory_ == reinterpret_cast<void*>(address); }
+    /// @return the alias word of a bit of an object (only valid while the region is mapped)
+    static volatile std::uint32_t& word(const volatile void* owner, std::size_t bit)
+    {
+        return *reinterpret_cast<volatile std::uint32_t*>(
+            address | ((reinterpret_cast<std::uintptr_t>(owner) & 0xF'FFFF) << 5U) | (bit << 2U));
+    }
+};
+#endif
+
 const suite<"mmreg"> mmreg = []
 {
     "mmregs assignment"_test = []
@@ -221,4 +302,53 @@ const suite<"mmreg"> mmreg = []
         expect(that % bitfilled_test::value_of(rw.LINES[1]) == false);
         expect(that % values[2] == ((1U << 11) | 1U));
     };
+    "bit-band ops without alias access"_test = []
+    {
+        // non-volatile owners (e.g. copies) never use the alias
+        bitband_int value;
+        value = 0;
+        value.FLAG = true;
+        value.LINES[2] = true;
+        expect(that % static_cast<std::uint32_t>(value) == ((1U << 3) | (1U << 10)));
+        expect(that % bitfilled_test::value_of(value.FLAG) == true);
+        expect(that % bitfilled_test::value_of(value.LINES[2]) == true);
+    };
+#ifdef __linux__
+    // checks which accesses use the bit-band alias region, see alias_region
+    "bit-band alias access"_test = []
+    {
+        const alias_region alias;
+        expect(fatal(alias.mapped())) << "the emulated alias region couldn't be mapped";
+
+        std::uint32_t storage = 0;
+        auto& reg = reinterpret_cast<volatile bitband_reg&>(storage);
+        // volatile single bits use the alias (which doesn't update the owner on the host)
+        reg.EN = true;
+        reg.LINES[2] = true;
+        expect(that % alias_region::word(&reg, 9) == 1U);
+        expect(that % alias_region::word(&reg, 18) == 1U);
+        expect(that % storage == 0U);
+        alias_region::word(&reg, 3) = 1;
+        alias_region::word(&reg, 17) = 1;
+        expect(that % bitfilled_test::value_of(reg.FLAG) == true);
+        expect(that % bitfilled_test::value_of(reg.LINES[1]) == true);
+        // multi-bit fields use the owner
+        reg.MODE = 0xAU;
+        expect(that % storage == 0xA0U);
+        expect(that % bitfilled_test::value_of(reg.MODE) == 0xAU);
+
+        // non-volatile owners never use the alias
+        bitband_reg copy;
+        copy = 0;
+        copy.FLAG = false;
+        copy.EN = true;
+        copy.LINES[0] = true;
+        expect(that % static_cast<std::uint32_t>(copy) == ((1U << 9) | (1U << 16)));
+        expect(that % alias_region::word(&copy, 9) == 0U);
+        expect(that % alias_region::word(&copy, 16) == 0U);
+        expect(that % bitfilled_test::value_of(copy.FLAG) == false);
+        alias_region::word(&copy, 3) = 1;
+        expect(that % bitfilled_test::value_of(copy.FLAG) == false);
+    };
+#endif
 };

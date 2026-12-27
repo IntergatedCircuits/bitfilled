@@ -36,6 +36,12 @@ struct mm_set : bitfilled::mmreg<std::uint32_t, bitfilled::access::rw, bitfilled
     BF_COPY_SUPERCLASS(mm_set)
     BF_MMREGBITSET(bool, rw, 1, 3, 4) LINES;
 };
+struct bb_set
+    : bitfilled::mmreg<std::uint32_t, bitfilled::access::rw, bitfilled::bitband<0x4000'0000>>
+{
+    BF_COPY_SUPERCLASS(bb_set)
+    BF_MMREGBITSET(bool, rw, 1, 3, 4) LINES;
+};
 #endif
 
 /// @return the number of index check failures of the access
@@ -72,6 +78,12 @@ int main()
         auto& m = reinterpret_cast<volatile mm_set&>(storage);
         expect(that % failures_of([&] { m.LINES[3] = true; }) == 1U);
         expect(that % failures_of([&] { [[maybe_unused]] bool v = m.LINES[3]; }) == 1U);
+
+        // a non-volatile copy, as the host has no bit-band alias region
+        bb_set copy;
+        copy = 0;
+        expect(that % failures_of([&] { copy.LINES[3] = true; }) == 1U);
+        expect(that % failures_of([&] { [[maybe_unused]] bool v = copy.LINES[3]; }) == 1U);
 #endif
     };
 }
