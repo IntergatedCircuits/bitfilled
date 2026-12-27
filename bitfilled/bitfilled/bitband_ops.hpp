@@ -84,7 +84,7 @@ struct bitband
 
         template <std::size_t FIRST_BIT, std::size_t LAST_BIT, typename TVal>
         static void set_field(volatile bitfield_props<FIRST_BIT, LAST_BIT>& bf, TVal value)
-            requires(is_writeable<base_ops::access()>)
+            requires(is_writeable<base_ops::access()> and !is_once<base_ops::access()>)
         {
             using props = bitfield_props<FIRST_BIT, LAST_BIT>;
             if constexpr ((FIRST_BIT == LAST_BIT) and
@@ -118,7 +118,7 @@ struct bitband
         static BITFILLED_ALWAYS_INLINE void
         set_item(volatile regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>& bf,
                  std::size_t index, TVal value)
-            requires(is_writeable<base_ops::access()>)
+            requires(is_writeable<base_ops::access()> and !is_once<base_ops::access()>)
         {
             using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>;
             // the written bit depends on the run-time index, unless there is a single item

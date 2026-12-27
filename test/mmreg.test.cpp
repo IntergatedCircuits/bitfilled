@@ -280,6 +280,67 @@ struct reg_t : BF_MMREG(std::uint32_t, rw)
 } // namespace ops_namespace
 static_assert(uses_ops<ops_namespace::reg_t, tagged_ops>());
 
+// write-once registers (SVD writeOnce, read-writeOnce): written whole, fields only on a copy
+struct w1_reg : BF_MMREG(std::uint32_t, w1)
+{
+    BF_COPY_SUPERCLASS(w1_reg)
+    BF_MMREGBITS(std::uint8_t, rw, 0, 3) MODE;
+    BF_MMREGBITS(bool, rw, 4) LOCK;
+    BF_MMREGBITSET(bool, rw, 1, 2, 5) EN;
+};
+struct rw1_reg : BF_MMREG(std::uint32_t, rw1)
+{
+    BF_COPY_SUPERCLASS(rw1_reg)
+    BF_MMREGBITS(std::uint8_t, rw, 0, 3) MODE;
+    BF_MMREGBITS(bool, rw, 4) LOCK;
+    BF_MMREGBITSET(bool, rw, 1, 2, 5) EN;
+};
+// a write-once field in an ordinary register
+struct once_field_reg : BF_MMREG(std::uint32_t, rw)
+{
+    BF_COPY_SUPERCLASS(once_field_reg)
+    BF_MMREGBITS(bool, rw1, 0) KEY;
+    BF_MMREGBITS(bool, rw, 1) EN;
+};
+static_assert(sizeof(w1_reg) == sizeof(std::uint32_t));
+static_assert(sizeof(once_field_reg) == sizeof(std::uint32_t));
+static_assert(bitfilled_test::passive_owner<rw1_reg>);
+static_assert(bitfilled_test::passive_owner<once_field_reg>);
+static_assert(StatelessField<decltype(w1_reg::MODE)>);
+static_assert(StatelessField<decltype(rw1_reg::EN)>);
+static_assert(StatelessField<decltype(once_field_reg::KEY)>);
+// write-only registers can't be copied, write-once ones neither
+static_assert(not std::is_copy_constructible_v<w1_reg>);
+
+// the once property is kept from either side
+static_assert(is_once<access::w1> and is_once<access::rw1> and not is_once<access::rw>);
+static_assert(is_writeonly<access::w1> and is_readwrite<access::rw1>);
+static_assert(decltype(w1_reg::MODE)::access() == access::w1);
+static_assert(decltype(rw1_reg::MODE)::access() == access::rw1);
+static_assert(decltype(once_field_reg::KEY)::access() == access::rw1);
+static_assert(decltype(once_field_reg::EN)::access() == access::rw);
+
+// fields are written on a copy, not on the register
+static_assert(WritableField<BF_TEST_MEMBER_T(w1_reg, MODE)>);
+static_assert(WritableItems<BF_TEST_MEMBER_T(w1_reg, EN)>);
+static_assert(not WritableField<BF_TEST_MEMBER_T(volatile w1_reg, MODE)>);
+static_assert(not WritableItems<BF_TEST_MEMBER_T(volatile w1_reg, EN)>);
+static_assert(not ReadableField<BF_TEST_MEMBER_T(w1_reg, MODE)>);
+static_assert(WritableField<BF_TEST_MEMBER_T(rw1_reg, MODE)>);
+static_assert(BF_TEST_VALID(rw1_reg, self.EN = self.EN));
+static_assert(not WritableField<BF_TEST_MEMBER_T(volatile rw1_reg, MODE)>);
+static_assert(not BF_TEST_VALID(volatile rw1_reg, self.MODE = self.MODE));
+static_assert(not WritableItems<BF_TEST_MEMBER_T(volatile rw1_reg, EN)>);
+static_assert(not BF_TEST_VALID(volatile rw1_reg, self.EN = self.EN));
+static_assert(ReadableField<BF_TEST_MEMBER_T(volatile rw1_reg, MODE)>);
+static_assert(ReadableItems<BF_TEST_MEMBER_T(volatile rw1_reg, EN)>);
+static_assert(WritableField<BF_TEST_MEMBER_T(once_field_reg, KEY)>);
+static_assert(not WritableField<BF_TEST_MEMBER_T(volatile once_field_reg, KEY)>);
+static_assert(WritableField<BF_TEST_MEMBER_T(volatile once_field_reg, EN)>);
+// the copy is stored in the register as a whole
+static_assert(BF_TEST_VALID(volatile w1_reg, self = std::declval<const w1_reg&>()));
+static_assert(BF_TEST_VALID(volatile rw1_reg, self = std::declval<const rw1_reg&>()));
+static_assert(BF_TEST_VALID(volatile w1_reg, self = 1U));
 static_assert(not BF_TEST_VALID(volatile w_reg, self = std::declval<const w_reg&>()));
 
 // bit-band ops: the alias region doesn't exist on the host, these types only exercise the paths
@@ -556,6 +617,46 @@ const suite<"mmreg"> mmreg = []
         zr = 0x0000'5500;
         zr.MODE = 0xAA;
         expect(that % static_cast<std::uint32_t>(zr) == 0x0000'AA0FU);
+    };
+    "mmregs write-once"_test = []
+    {
+        std::uint32_t storage[2]{};
+        auto& w1 = reinterpret_cast<volatile w1_reg&>(storage[0]);
+        auto& rw1 = reinterpret_cast<volatile rw1_reg&>(storage[1]);
+
+        // H9: fields set on a copy keep each other, then the copy is stored whole
+        w1_reg w1_copy{};
+        w1_copy.MODE = 5U;
+        w1_copy.LOCK = true;
+        w1 = w1_copy;
+        expect(that % storage[0] == 0x0000'0015U);
+        w1_copy.EN[1] = true;
+        w1 = w1_copy;
+        expect(that % storage[0] == 0x0000'0055U);
+
+        // H10: a readable register is loaded once, modified, and stored whole
+        storage[0] = 0x0000'0015U;
+        rw1_reg rw1_copy;
+        rw1_copy = reinterpret_cast<volatile rw1_reg&>(storage[0]);
+        rw1 = rw1_copy;
+        expect(that % storage[1] == 0x0000'0015U);
+        expect(that % bitfilled_test::value_of(rw1.MODE) == 5U);
+        rw1_copy.EN[0] = true;
+        rw1_copy.MODE = 3U;
+        rw1 = rw1_copy;
+        expect(that % storage[1] == 0x0000'0033U);
+
+        // a write-once field of an ordinary register
+        std::uint32_t ordinary = 0x0000'0002U;
+        auto& reg = reinterpret_cast<volatile once_field_reg&>(ordinary);
+        once_field_reg copy{reg};
+        copy.KEY = true;
+#if BITFILLED_ASSIGN_RETURNS_REF
+        [[maybe_unused]] auto& stored = (reg = copy);
+#else
+        reg = copy;
+#endif
+        expect(that % ordinary == 0x0000'0003U);
     };
     "bit-band ops without alias access"_test = []
     {

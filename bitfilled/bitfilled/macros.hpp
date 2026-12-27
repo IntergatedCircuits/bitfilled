@@ -196,7 +196,7 @@
 /// as 1), e.g. ZERO_TO bits of a write-only register are written as 1.
 /// The bit field operations are selected as for @ref BF_MMREG.
 /// @param TYPE The underlying type of the register (e.g., uint32_t).
-/// @param ACCESS The access type (e.g., rw, w).
+/// @param ACCESS The access type (e.g., rw, w, rw1).
 /// @param ... ONE_TO, ZERO_TO[, ZERO_FILL]:
 ///        ONE_TO: bits where writing 1 triggers an action (oneToClear/oneToSet/oneToToggle).
 ///        ZERO_TO: bits where writing 0 triggers an action (zeroToClear/zeroToSet/zeroToToggle).

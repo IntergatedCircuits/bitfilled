@@ -38,6 +38,10 @@ struct regbitfield_reference : public T::props_type
         : ref_(ref), index_(index)
     {}
 
+    // write-once storage is written whole, fields of the volatile storage can't be written
+    static constexpr bool writeable =
+        is_writeable<T::access()> and !(IsVolatile and is_once<T::access()>);
+
   public:
     static constexpr enum access access() { return T::access(); }
 
@@ -47,7 +51,7 @@ struct regbitfield_reference : public T::props_type
 
     BITFILLED_ASSIGN_RETURN_DECL(auto&)
     operator=(value_type other)
-        requires(is_writeable<T::access()>)
+        requires writeable
     {
         if constexpr (T::dynamic_index)
         {
@@ -85,7 +89,7 @@ struct regbitfield_reference : public T::props_type
     {}
     BITFILLED_ASSIGN_RETURN_DECL(auto&)
     operator=(const regbitfield_reference & other)
-        requires(is_readwrite<T::access()>)
+        requires(is_readwrite<T::access()> and writeable)
     {
         return *this = static_cast<value_type>(other);
     }
@@ -114,10 +118,11 @@ struct regbitfield
     template <bool VOLATILE>
     static constexpr bool reads =
         is_readable<access_rights> and ReadsField<TOps, T, FIRST_BIT, LAST_BIT, VOLATILE>;
-    /// whether the field can be written (of a volatile owner if VOLATILE)
+    /// whether the field can be written (of a volatile owner if VOLATILE):
+    /// write-once storage is written whole, its fields only on a (non-volatile) copy
     template <bool VOLATILE>
     static constexpr bool writes =
-        is_writeable<access_rights> and
+        is_writeable<access_rights> and not(VOLATILE and is_once<access_rights>) and
         WritesField<TOps, T, FIRST_BIT, LAST_BIT, VOLATILE>;
 
     // only the owner class may copy the descriptor, as part of copying itself
@@ -282,10 +287,11 @@ struct regbitfieldset
     static constexpr bool reads_items =
         is_readable<access_rights> and
         ReadsItems<TOps, T, ITEM_SIZE, ITEM_COUNT, OFFSET, VOLATILE>;
-    /// whether the items can be written (of a volatile owner if VOLATILE)
+    /// whether the items can be written (of a volatile owner if VOLATILE):
+    /// write-once storage is written whole, its fields only on a (non-volatile) copy
     template <bool VOLATILE>
     static constexpr bool writes_items =
-        is_writeable<access_rights> and
+        is_writeable<access_rights> and not(VOLATILE and is_once<access_rights>) and
         WritesItems<TOps, T, ITEM_SIZE, ITEM_COUNT, OFFSET, VOLATILE>;
     /// whether all items can be read at once, as an integer
     template <bool VOLATILE>
@@ -295,7 +301,7 @@ struct regbitfieldset
     /// whether all items can be written at once, from an integer
     template <bool VOLATILE>
     static constexpr bool writes_whole =
-        copy_whole and is_writeable<access_rights> and
+        copy_whole and is_writeable<access_rights> and not(VOLATILE and is_once<access_rights>) and
         WritesField<TOps, detail::ops_int_t<TOps>, OFFSET, OFFSET + total_bits - 1, VOLATILE>;
     /// whether the set can be copied from a (non-volatile) set
     template <bool VOLATILE>

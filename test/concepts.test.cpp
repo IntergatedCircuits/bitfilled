@@ -21,7 +21,7 @@ static_assert(FieldOps<host_integer<std::int8_t>::bf_ops>);
 static_assert(FieldOps<packed_integer<std::endian::big, 3>::bf_ops>);
 static_assert(FieldOps<bytes<20, std::endian::little>::bf_ops>);
 static_assert(FieldOps<mmreg<std::uint32_t, access::r>::bf_ops>);
-static_assert(FieldOps<mmreg<std::uint16_t, access::w, base, 0x1, 0x2, 0x4>::bf_ops>);
+static_assert(FieldOps<mmreg<std::uint16_t, access::w1, base, 0x1, 0x2, 0x4>::bf_ops>);
 static_assert(FieldOps<bitband<0x4000'0000>::bitfield_ops<mmreg<std::uint32_t>>>);
 static_assert(FieldOps<owned_ops<host_integer<std::uint16_t>::bf_ops, struct some_owner>>);
 
@@ -253,6 +253,11 @@ static_assert(ReadsField<r_ops, bool, 0, 0, true> and not WritesField<r_ops, boo
 static_assert(ReadsItems<r_ops, bool, 1, 4, 0> and not WritesItems<r_ops, bool, 1, 4, 0>);
 using w_ops = mmreg<std::uint32_t, access::w>::bf_ops;
 static_assert(WritesField<w_ops, bool, 0, 0, true> and not ReadsField<w_ops, bool, 0, 0, true>);
+// write-once registers are written whole: their fields only on a (non-volatile) copy
+using w1_ops = mmreg<std::uint32_t, access::w1>::bf_ops;
+static_assert(WritesField<w1_ops, bool, 0, 0> and not WritesField<w1_ops, bool, 0, 0, true>);
+static_assert(WritesItems<w1_ops, bool, 1, 4, 0> and
+              not WritesItems<w1_ops, bool, 1, 4, 0, true>);
 // bit-banding operations hide the volatile base operations, with the same interface
 using bitband_ops = bitband<0x4000'0000>::bitfield_ops<mmreg<std::uint32_t>>;
 static_assert(ReadsField<bitband_ops, bool, 3, 3, true> and

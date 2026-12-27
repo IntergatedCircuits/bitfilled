@@ -7,6 +7,10 @@ namespace bitfilled
 {
 
 /// @brief access describes the access rights to a memory location
+/// @details The values match the SVD access types. The `once` bit marks locations where only the
+///          first write after reset takes effect (SVD writeOnce and read-writeOnce). These must be
+///          written whole, in a single store: their fields can only be written on a (non-volatile)
+///          copy, which is then assigned to the (volatile) register.
 enum class access : std::uint_fast8_t
 {
     none = 0,
@@ -16,7 +20,11 @@ enum class access : std::uint_fast8_t
     w = write,
     readwrite = 3,
     rw = readwrite,
-    read_ephemeralwrite = 7, // writes don't get stored when read
+    once = 4,
+    writeonce = 6, // write | once
+    w1 = writeonce,
+    read_writeonce = 7, // read | write | once
+    rw1 = read_writeonce,
 };
 
 constexpr enum access operator&(enum access lhs, enum access rhs)
@@ -45,8 +53,8 @@ template <enum access ACCESS>
 inline constexpr bool is_writeonly = (ACCESS & access::readwrite) == access::write;
 template <enum access ACCESS>
 inline constexpr bool is_readwrite = (ACCESS & access::readwrite) == access::readwrite;
+/// @brief  Only the first write after reset takes effect (see @ref access).
 template <enum access ACCESS>
-inline constexpr bool is_ephemeralwrite =
-    (ACCESS & access::read_ephemeralwrite) == access::read_ephemeralwrite;
+inline constexpr bool is_once = (ACCESS & access::once) != access::none;
 
 } // namespace bitfilled

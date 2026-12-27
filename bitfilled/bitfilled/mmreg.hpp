@@ -16,30 +16,23 @@ namespace detail
 {
 // the conversion operators cannot be selectively enabled via concepts,
 // so separate base classes are used instead
-template <enum access ACCESS, class TReadOnly, class TWriteOnly, class TReadWrite,
-          class TRead_EphemeralWrite = TReadWrite>
+template <enum access ACCESS, class TReadOnly, class TWriteOnly, class TReadWrite>
 struct accesscondition
 {};
-template <class TReadOnly, class TWriteOnly, class TReadWrite, class TRead_EphemeralWrite>
-struct accesscondition<access::read, TReadOnly, TWriteOnly, TReadWrite, TRead_EphemeralWrite>
+template <class TReadOnly, class TWriteOnly, class TReadWrite>
+struct accesscondition<access::read, TReadOnly, TWriteOnly, TReadWrite>
 {
     using type = TReadOnly;
 };
-template <class TReadOnly, class TWriteOnly, class TReadWrite, class TRead_EphemeralWrite>
-struct accesscondition<access::write, TReadOnly, TWriteOnly, TReadWrite, TRead_EphemeralWrite>
+template <class TReadOnly, class TWriteOnly, class TReadWrite>
+struct accesscondition<access::write, TReadOnly, TWriteOnly, TReadWrite>
 {
     using type = TWriteOnly;
 };
-template <class TReadOnly, class TWriteOnly, class TReadWrite, class TRead_EphemeralWrite>
-struct accesscondition<access::readwrite, TReadOnly, TWriteOnly, TReadWrite, TRead_EphemeralWrite>
+template <class TReadOnly, class TWriteOnly, class TReadWrite>
+struct accesscondition<access::readwrite, TReadOnly, TWriteOnly, TReadWrite>
 {
     using type = TReadWrite;
-};
-template <class TReadOnly, class TWriteOnly, class TReadWrite, class TRead_EphemeralWrite>
-struct accesscondition<access::read_ephemeralwrite, TReadOnly, TWriteOnly, TReadWrite,
-                       TRead_EphemeralWrite>
-{
-    using type = TRead_EphemeralWrite;
 };
 template <Integral T>
 struct mmr_r
@@ -89,8 +82,9 @@ struct mmr_rw
 template <Integral T, enum access ACCESS = access::readwrite, typename TOps = bitfilled::base,
           T ONE_TO = 0, T ZERO_TO = 0, T ZERO_FILL = 0>
     requires ValidWriteMasks<ONE_TO, ZERO_TO, ZERO_FILL>
-struct mmreg : public detail::accesscondition<ACCESS, detail::mmr_r<T>, detail::mmr_w<T>,
-                                              detail::mmr_rw<T>>::type
+struct mmreg
+    : public detail::accesscondition<ACCESS & bitfilled::access::readwrite, detail::mmr_r<T>,
+                                     detail::mmr_w<T>, detail::mmr_rw<T>>::type
 {
     using superclass = mmreg;
     using value_type = T;
@@ -100,9 +94,13 @@ struct mmreg : public detail::accesscondition<ACCESS, detail::mmr_r<T>, detail::
     static constexpr T zero_fill_mask = ZERO_FILL;
 
   private:
-    using base_type = detail::accesscondition<ACCESS, detail::mmr_r<T>, detail::mmr_w<T>,
-                                              detail::mmr_rw<T>>::type;
+    using base_type =
+        detail::accesscondition<ACCESS & bitfilled::access::readwrite, detail::mmr_r<T>,
+                                detail::mmr_w<T>, detail::mmr_rw<T>>::type;
     using base_type::raw;
+    // the field operations write fields of write-once register copies,
+    // which needs reading them, even if the register isn't readable
+    friend struct base::bitfield_ops<mmreg, ACCESS>;
 
   public:
     static constexpr enum access access() { return ACCESS; }
@@ -146,6 +144,16 @@ struct mmreg : public detail::accesscondition<ACCESS, detail::mmr_r<T>, detail::
         // GCC warning: implicit dereference will not access object of type '' in statement
         // eliminating the warning: [[maybe_unused]] auto& _ = const_cast<decltype(a)::superclass&>(a = b);
         return BITFILLED_ASSIGN_RETURN_EXPR(*this);
+    }
+    // clang-format on
+
+    // clang-format off
+    /// @brief  Stores a (non-volatile) copy of a write-once register in a single write,
+    ///         after its fields have been set on the copy.
+    constexpr void operator=(const mmreg& other) volatile
+        requires(is_once<ACCESS>)
+    {
+        raw = other.raw;
     }
     // clang-format on
 

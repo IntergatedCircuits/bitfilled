@@ -88,12 +88,15 @@ copy_cv_t<TDescriptor&, TOwner> descriptor_owner(TDescriptor& descriptor)
 } // namespace detail
 
 /// @brief  The access rights of a bit field are limited by the access rights of its storage.
+///         The once property is kept from either side: a field of a write-once register,
+///         and a write-once field of any register can only be written on a copy.
 template <enum access ACCESS, typename TOps>
 inline constexpr enum access effective_access = []() constexpr
 {
     if constexpr (DefinesAccess<TOps>)
     {
-        return ACCESS & TOps::access();
+        return ((ACCESS & TOps::access()) & access::readwrite) |
+               ((ACCESS | TOps::access()) & access::once);
     }
     else
     {
@@ -355,14 +358,18 @@ struct base
         ///         without a read, and keep their current value with one (either is valid,
         ///         keeping them only clears the action bits, instead of masking with an
         ///         irregular constant that may not fit in an instruction).
+        ///         A non-volatile copy of a write-once register is always read, even if the
+        ///         register itself isn't readable: its fields are written one by one on the copy,
+        ///         which is then stored in the register as a whole.
         template <int_type OVERWRITTEN, typename Tptr>
         static int_type write_base(Tptr& ptr)
         {
-            constexpr bool readable = is_readable<bitfield_ops::access()> and
-                                      not is_ephemeralwrite<bitfield_ops::access()>;
+            constexpr bool readable =
+                is_readable<bitfield_ops::access()> or
+                (is_once<bitfield_ops::access()> and not std::is_volatile_v<Tptr>);
             if constexpr (readable and ((preserve_mask() & ~OVERWRITTEN) != 0))
             {
-                return static_cast<int_type>((getter(ptr) & (preserve_mask() | zero_fill_mask())) |
+                return static_cast<int_type>((stored(ptr) & (preserve_mask() | zero_fill_mask())) |
                                              zero_to_mask());
             }
             else
@@ -386,6 +393,21 @@ struct base
                 (ITEM_COUNT == 1) ? props::position_field(static_cast<int_type>(~int_type{}), 0)
                                   : int_type{};
             setter(ptr, props::insert_field(write_base<overwritten>(ptr), value, index));
+        }
+
+        /// @brief  Reads the storage, also when it doesn't grant read access
+        ///         (for write-once register copies, see @ref write_base).
+        template <typename Tptr>
+        static int_type stored(Tptr& ptr)
+        {
+            if constexpr (requires { static_cast<int_type>(owner(ptr)); })
+            {
+                return getter(ptr);
+            }
+            else
+            {
+                return owner(ptr).raw;
+            }
         }
         template <typename Tptr>
         static void setter(Tptr& ptr, int_type v)
@@ -415,7 +437,9 @@ struct base
         }
         template <std::size_t FIRST_BIT, std::size_t LAST_BIT, typename TVal>
         static void set_field(volatile BITFILLED_FIELD_PROPS_PARAM_T& bf, TVal value)
-            requires(is_writeable<bitfield_ops::access()>)
+            requires(is_writeable<bitfield_ops::access()> and
+                     // write-once registers are written whole, fields only on a copy
+                     !is_once<bitfield_ops::access()>)
         {
             detail::check_field<TVal, bitfield_ops, FIRST_BIT, LAST_BIT>();
             write_field<FIRST_BIT, LAST_BIT>(bf, static_cast<int_type>(value));
@@ -452,7 +476,9 @@ struct base
         template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET, typename TVal>
         static BITFILLED_ALWAYS_INLINE void set_item(volatile BITFILLED_FIELDSET_PROPS_PARAM_T& bf,
                                                      std::size_t index, TVal value)
-            requires(is_writeable<bitfield_ops::access()>)
+            requires(is_writeable<bitfield_ops::access()> and
+                     // write-once registers are written whole, fields only on a copy
+                     !is_once<bitfield_ops::access()>)
         {
             detail::check_items<TVal, bitfield_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
             regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>::check_index(index);
