@@ -192,6 +192,17 @@ template <Integral T, typename TDefaultOps, enum access ACCESS, typename TOps = 
 using mmreg_or_ops = mmreg<T, ACCESS, TOps>;
 } // namespace detail
 
+/// @brief  The reserved space of SIZE elements of WIDTH bytes between the registers of a register
+///         map, declared with @ref BF_MMREG_RESERVED.
+/// @details Its contents are private, so the gap can't be accessed. Like the registers, it is
+///          zero-initialized, so that the register map can be constructed (e.g. as simulated
+///          registers in RAM) and copied.
+template <std::size_t WIDTH, std::size_t SIZE>
+class mmreg_reserved
+{
+    [[maybe_unused]] std::array<sized_unsigned_t<WIDTH>, SIZE> space_{};
+};
+
 } // namespace bitfilled
 
 /// @brief  The default bit field operations of the registers defined with @ref BF_MMREG and

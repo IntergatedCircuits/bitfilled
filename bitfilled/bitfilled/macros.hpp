@@ -280,8 +280,7 @@
   public                                                                                           \
     ::bitfilled::mmreg<TYPE, ::bitfilled::access::ACCESS, bf_mmr_ops, __VA_ARGS__>
 
+/// @brief Reserve SIZE elements of WIDTH bytes in a register map (a gap between registers),
+/// see @ref bitfilled::mmreg_reserved.
 #define BF_MMREG_RESERVED(WIDTH, SIZE)                                                             \
-  private:                                                                                         \
-    const ::std::array<::bitfilled::sized_unsigned_t<WIDTH>, SIZE> BF_UNIQUE_NAME(_reserved_);     \
-                                                                                                   \
-  public:
+    ::bitfilled::mmreg_reserved<WIDTH, SIZE> BF_UNIQUE_NAME(_reserved_);

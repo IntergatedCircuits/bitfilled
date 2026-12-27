@@ -111,6 +111,19 @@ static_assert(std::is_copy_assignable_v<rw_reg> and std::is_copy_assignable_v<r_
 static_assert(std::is_assignable_v<r_reg&, volatile r_reg&>);
 static_assert(not std::is_assignable_v<volatile r_reg&, const r_reg&>);
 static_assert(not std::is_assignable_v<volatile r_reg&, volatile r_reg&>);
+// a register map with a gap between its registers: the gap keeps the offsets, and the map can be
+// constructed (e.g. as simulated registers in RAM)
+struct gapped_map
+{
+    rw_reg FIRST;
+    BF_MMREG_RESERVED(4, 2)
+    r_reg SECOND;
+};
+static_assert(sizeof(gapped_map) == 4 * sizeof(std::uint32_t));
+static_assert(std::is_default_constructible_v<gapped_map>);
+static_assert(std::is_copy_constructible_v<gapped_map>);
+static_assert(sizeof(bitfilled::mmreg_reserved<2, 3>) == 3 * sizeof(std::uint16_t));
+
 // the owner's copy assignment of read-only fields isn't available field by field
 static_assert(not BF_TEST_VALID(rw_reg, self.COUNTFLAG = self.COUNTFLAG));
 static_assert(not BF_TEST_VALID(r_reg, self.STATES = self.STATES));
