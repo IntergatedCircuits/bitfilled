@@ -24,6 +24,15 @@ target_link_libraries(${PROJECT_NAME}-test
 )
 add_test(NAME ${PROJECT_NAME}-test COMMAND ${PROJECT_NAME}-test)
 
+# customizes BITFILLED_ASSERT, which must be the same in all translation units of a program
+add_executable(${PROJECT_NAME}-index-check-test index_check.test.cpp)
+target_link_libraries(${PROJECT_NAME}-index-check-test
+    PRIVATE
+        ${PROJECT_NAME}
+        ut
+)
+add_test(NAME ${PROJECT_NAME}-index-check-test COMMAND ${PROJECT_NAME}-index-check-test)
+
 if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     target_compile_options(${PROJECT_NAME}-build-test PUBLIC /W4 /WX /permissive-)
     return()
@@ -31,11 +40,12 @@ endif()
 
 # https://gcc.gnu.org/onlinedocs/gcc/Warning-Options.html
 # https://embeddedartistry.com/blog/2023/09/20/leveraging-your-toolchain-to-improve-security/
-target_link_options(${PROJECT_NAME}-test
+foreach(TEST_TARGET ${PROJECT_NAME}-test ${PROJECT_NAME}-index-check-test)
+target_link_options(${TEST_TARGET}
     PRIVATE
         -fsanitize=bounds,signed-integer-overflow,address,undefined
 )
-target_compile_options(${PROJECT_NAME}-test
+target_compile_options(${TEST_TARGET}
     PRIVATE
         -ftrivial-auto-var-init=pattern
         -fstack-protector-all
@@ -84,6 +94,7 @@ target_compile_options(${PROJECT_NAME}-test
         >
         -Wno-unknown-pragmas
 )
+endforeach()
 
 if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     find_program(CLANG_TIDY_EXE NAMES "clang-tidy" "clang-tidy-20")

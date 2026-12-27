@@ -5,6 +5,17 @@
 #define BF_CONCAT(X, Y) BF_CONCAT_IMPL(X, Y)
 #define BF_UNIQUE_NAME(NAME) BF_CONCAT(NAME, __LINE__)
 
+/// @brief  Forces inlining of the thin bit field set entry points, which check the item index:
+///         a constant index then folds away together with the check (@ref BITFILLED_ASSERT),
+///         even when the compiler (e.g. at -Os) wouldn't inline a function with an assertion.
+#if defined(__GNUC__) || defined(__clang__)
+#define BITFILLED_ALWAYS_INLINE __attribute__((always_inline))
+#elif defined(_MSC_VER)
+#define BITFILLED_ALWAYS_INLINE __forceinline
+#else
+#define BITFILLED_ALWAYS_INLINE
+#endif
+
 #if _MSC_VER
 #define BITFILLED_OPS_FORWARDING                                                                   \
     template <typename TVal, std::size_t FIRST_BIT, std::size_t LAST_BIT = FIRST_BIT>              \

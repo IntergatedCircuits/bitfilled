@@ -1,0 +1,77 @@
+// checks that every bit field set access checks its item index with BITFILLED_ASSERT,
+// in its own executable, as BITFILLED_ASSERT is customized here (it must be the same in all
+// translation units of a program)
+#include <cstddef>
+#include <cstdint>
+
+namespace bitfilled_test
+{
+inline std::size_t index_failures = 0;
+} // namespace bitfilled_test
+#define BITFILLED_ASSERT(EXPR) ((EXPR) ? void() : void(++bitfilled_test::index_failures))
+
+#include <bit>
+#include "bitfilled.hpp"
+#include <boost/ut.hpp>
+
+using namespace boost::ut;
+using bitfilled_test::index_failures;
+
+namespace
+{
+struct host_set : bitfilled::host_integer<std::uint32_t>
+{
+    BF_OWNER(host_set)
+    BF_BITSET(std::uint8_t, 4, 3, 4) NIBBLES BF_BITSET_POSTFIX;
+};
+struct bytes_set : bitfilled::bytes<4, std::endian::big>
+{
+    BF_OWNER(bytes_set)
+    BF_BITSET(std::uint8_t, 4, 3, 4) NIBBLES BF_BITSET_POSTFIX;
+};
+// registers aren't supported on MSVC (as in mmreg.test.cpp)
+#ifndef _MSC_VER
+struct mm_set : bitfilled::mmreg<std::uint32_t, bitfilled::access::rw, bitfilled::base>
+{
+    BF_COPY_SUPERCLASS(mm_set)
+    BF_MMREGBITSET(bool, rw, 1, 3, 4) LINES;
+};
+#endif
+
+/// @return the number of index check failures of the access
+template <typename TAccess>
+std::size_t failures_of(TAccess access)
+{
+    index_failures = 0;
+    access();
+    return index_failures;
+}
+} // namespace
+
+int main()
+{
+    "valid indexes pass the check"_test = []
+    {
+        host_set h{};
+        expect(that % failures_of([&] { h.NIBBLES[2] = 5; }) == 0U);
+        expect(that % failures_of([&] { [[maybe_unused]] std::uint8_t v = h.NIBBLES[2]; }) == 0U);
+        expect(that % static_cast<std::uint32_t>(h) == 0x0000'5000U);
+    };
+    "out of range indexes fail the check"_test = []
+    {
+        host_set h{};
+        expect(that % failures_of([&] { h.NIBBLES[3] = 1; }) == 1U);
+        expect(that % failures_of([&] { [[maybe_unused]] std::uint8_t v = h.NIBBLES[3]; }) == 1U);
+
+        bytes_set b{};
+        expect(that % failures_of([&] { b.NIBBLES[3] = 1; }) == 1U);
+        expect(that % failures_of([&] { [[maybe_unused]] std::uint8_t v = b.NIBBLES[3]; }) == 1U);
+
+#ifndef _MSC_VER
+        std::uint32_t storage = 0;
+        auto& m = reinterpret_cast<volatile mm_set&>(storage);
+        expect(that % failures_of([&] { m.LINES[3] = true; }) == 1U);
+        expect(that % failures_of([&] { [[maybe_unused]] bool v = m.LINES[3]; }) == 1U);
+#endif
+    };
+}

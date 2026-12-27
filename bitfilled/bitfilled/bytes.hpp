@@ -409,20 +409,24 @@ struct bytes_ops
     }
 
     template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET, typename TVal>
-    static void set_item(BITFILLED_FIELDSET_PROPS_PARAM_T& bf, std::size_t index, TVal value)
+    static BITFILLED_ALWAYS_INLINE void set_item(BITFILLED_FIELDSET_PROPS_PARAM_T& bf,
+                                                 std::size_t index, TVal value)
     {
         using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>;
         detail::check_items<TVal, bytes_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+        props::check_index(index);
         codec::template write<ITEM_SIZE, items_layout<ITEM_SIZE, OFFSET>()>(
             owner(bf).as_array(), props::offset(index),
             static_cast<detail::bytes_word_t<ITEM_SIZE>>(value));
     }
 
     template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET>
-    static TVal get_item(const BITFILLED_FIELDSET_PROPS_PARAM_T& bf, std::size_t index)
+    static BITFILLED_ALWAYS_INLINE TVal get_item(const BITFILLED_FIELDSET_PROPS_PARAM_T& bf,
+                                                 std::size_t index)
     {
         using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>;
         detail::check_items<TVal, bytes_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+        props::check_index(index);
         auto typeval = static_cast<TVal>(
             codec::template read<ITEM_SIZE, items_layout<ITEM_SIZE, OFFSET>()>(
                 owner(bf).as_array(), props::offset(index)));

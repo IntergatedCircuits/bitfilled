@@ -241,9 +241,17 @@ struct regbitfieldset_props
     static_assert(ITEM_SIZE > 0, "bit field set items must be at least 1 bit wide");
     static_assert(ITEM_COUNT > 0, "bit field set must have at least 1 item");
 
-    constexpr static std::size_t offset(std::size_t index)
+    /// @brief  Checks the item index with @ref BITFILLED_ASSERT.
+    /// @details The ops call it on entry (set_item / get_item), which is inlined at the call site,
+    ///         so a constant index is checked at compile time, even if the rest of the item access
+    ///         is not inlined.
+    constexpr static BITFILLED_ALWAYS_INLINE void check_index([[maybe_unused]] std::size_t index)
     {
         BITFILLED_ASSERT(index < ITEM_COUNT);
+    }
+    /// @return the offset of the item at index, which must be checked with @ref check_index
+    constexpr static std::size_t offset(std::size_t index)
+    {
         return base::offset() + (index * base::size_bits());
     }
     template <typename T>
@@ -384,36 +392,43 @@ struct base
         }
 
         template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET, typename TVal>
-        static void set_item(BITFILLED_FIELDSET_PROPS_PARAM_T& bf, std::size_t index, TVal value)
+        static BITFILLED_ALWAYS_INLINE void set_item(BITFILLED_FIELDSET_PROPS_PARAM_T& bf,
+                                                     std::size_t index, TVal value)
             requires(is_writeable<bitfield_ops::access()>)
         {
             detail::check_items<TVal, bitfield_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+            regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>::check_index(index);
             write_item<ITEM_SIZE, ITEM_COUNT, OFFSET>(bf, index, static_cast<int_type>(value));
         }
         template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET, typename TVal>
-        static void set_item(volatile BITFILLED_FIELDSET_PROPS_PARAM_T& bf,
-                             std::size_t index, TVal value)
+        static BITFILLED_ALWAYS_INLINE void set_item(volatile BITFILLED_FIELDSET_PROPS_PARAM_T& bf,
+                                                     std::size_t index, TVal value)
             requires(is_writeable<bitfield_ops::access()>)
         {
             detail::check_items<TVal, bitfield_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+            regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>::check_index(index);
             write_item<ITEM_SIZE, ITEM_COUNT, OFFSET>(bf, index, static_cast<int_type>(value));
         }
 
         template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET>
-        static TVal get_item(const BITFILLED_FIELDSET_PROPS_PARAM_T& bf, std::size_t index)
+        static BITFILLED_ALWAYS_INLINE TVal get_item(const BITFILLED_FIELDSET_PROPS_PARAM_T& bf,
+                                                     std::size_t index)
             requires(is_readable<bitfield_ops::access()>)
         {
             using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>;
             detail::check_items<TVal, bitfield_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+            props::check_index(index);
             auto typeval = static_cast<TVal>(props::extract_field(getter(bf), index));
             return props::sign_extend(typeval);
         }
         template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET>
-        static TVal get_item(const volatile BITFILLED_FIELDSET_PROPS_PARAM_T& bf, std::size_t index)
+        static BITFILLED_ALWAYS_INLINE TVal
+        get_item(const volatile BITFILLED_FIELDSET_PROPS_PARAM_T& bf, std::size_t index)
             requires(is_readable<bitfield_ops::access()>)
         {
             using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>;
             detail::check_items<TVal, bitfield_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+            props::check_index(index);
             auto typeval = static_cast<TVal>(props::extract_field(getter(bf), index));
             return props::sign_extend(typeval);
         }
