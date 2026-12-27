@@ -73,6 +73,12 @@ struct w_reg : BF_MMREG(std::uint32_t, w)
     BF_MMREGBITSET(bool, w, 1, 4, 16) SET;
 };
 
+// whole bit field sets convert from and to integers, as their access allows
+static_assert(std::is_assignable_v<decltype((std::declval<rw_reg&>().LINES)), std::uint32_t>);
+static_assert(std::is_convertible_v<decltype((std::declval<rw_reg&>().LINES)), std::uint32_t>);
+static_assert(!std::is_convertible_v<decltype((std::declval<w_reg&>().SET)), std::uint32_t>);
+static_assert(!std::is_assignable_v<decltype((std::declval<r_reg&>().STATES)), std::uint32_t>);
+
 // construction and copying never executes bit field code
 static_assert(bitfilled_test::passive_owner<memory_mapped_reg>);
 static_assert(bitfilled_test::passive_owner<mmr<access::rw>>);
@@ -301,6 +307,15 @@ const suite<"mmreg"> mmreg = []
         rw.LINES[1] = false;
         expect(that % bitfilled_test::value_of(rw.LINES[1]) == false);
         expect(that % values[2] == ((1U << 11) | 1U));
+
+        // all items at once, as an integer (e.g. a multi-bit value that the SVD splits into bits)
+        rw.LINES = 0b0110U;
+        expect(that % values[2] == ((0b0110U << 8) | 1U));
+        expect(that % static_cast<std::uint32_t>(rw.LINES) == 0b0110U);
+        expect(that % static_cast<std::uint32_t>(ro.STATES) == 0b0101U);
+        values[1] = 0xffffffff;
+        wo.SET = 0b1001U;
+        expect(that % values[1] == (0b1001U << 16));
     };
     "bit-band ops without alias access"_test = []
     {

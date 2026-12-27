@@ -260,6 +260,23 @@ struct regbitfieldset
     static constexpr bool copy_whole =
         requires { typename TOps::int_type; } and
         (total_bits <= value_bits<detail::ops_int_t<TOps>>);
+    // all items as a single integer field, when they fit in the storage integer type
+    static constexpr auto whole_value() noexcept
+    {
+        if constexpr (copy_whole)
+        {
+            return typename TOps::int_type{};
+        }
+        else
+        {
+            return empty_type{};
+        }
+    }
+    using whole_value_type = decltype(whole_value());
+    template <typename U = TOps>
+    using whole_type =
+        regbitfield<typename U::int_type, U, ACCESS, OFFSET, OFFSET + total_bits - 1>;
+
     /// whether the items can be read (of a volatile owner if VOLATILE)
     template <bool VOLATILE>
     static constexpr bool reads_items =
@@ -287,17 +304,47 @@ struct regbitfieldset
                                                : (reads_items<false> and writes_items<VOLATILE>));
 
   public:
+    /// @brief  Assigns all items at once, from an integer holding the items
+    ///         (item 0 in the least significant bits), e.g. a multi-bit value split into bits.
+    BITFILLED_ASSIGN_RETURN_DECL(auto&)
+    operator=(whole_value_type value)
+        requires(writes_whole<false>)
+    {
+        detail::descriptor_cast<whole_type<>>(*this) = value;
+        return BITFILLED_ASSIGN_RETURN_EXPR(*this);
+    }
+    // clang-format off
+    BITFILLED_ASSIGN_RETURN_DECL(auto&)
+    operator=(whole_value_type value) volatile
+        requires(writes_whole<true>)
+    {
+        detail::descriptor_cast<whole_type<>>(*this) = value;
+        return BITFILLED_ASSIGN_RETURN_EXPR(*this);
+    }
+    // clang-format on
+    /// @return all items at once, as an integer (item 0 in the least significant bits)
+    operator whole_value_type() const
+        requires(reads_whole<false>)
+    {
+        return detail::descriptor_cast<whole_type<>>(*this);
+    }
+    // clang-format off
+    operator whole_value_type() const volatile
+        requires(reads_whole<true>)
+    {
+        return detail::descriptor_cast<whole_type<>>(*this);
+    }
+    // clang-format on
+
     BITFILLED_ASSIGN_RETURN_DECL(auto&)
     operator=(const regbitfieldset & other)
         requires(copies<false>)
     {
         if constexpr (copy_whole)
         {
-            using whole_type = regbitfield<typename TOps::int_type, TOps, ACCESS, OFFSET,
-                                           OFFSET + total_bits - 1>;
-            detail::descriptor_cast<whole_type>(*this) =
-                detail::descriptor_cast<whole_type>(other);
-            return BITFILLED_ASSIGN_RETURN_EXPR(detail::descriptor_cast<whole_type>(*this));
+            detail::descriptor_cast<whole_type<>>(*this) =
+                detail::descriptor_cast<whole_type<>>(other);
+            return BITFILLED_ASSIGN_RETURN_EXPR(detail::descriptor_cast<whole_type<>>(*this));
         }
         else
         {
@@ -317,11 +364,9 @@ struct regbitfieldset
     {
         if constexpr (copy_whole)
         {
-            using whole_type = regbitfield<typename TOps::int_type, TOps, ACCESS, OFFSET,
-                                           OFFSET + total_bits - 1>;
-            detail::descriptor_cast<whole_type>(*this) =
-                detail::descriptor_cast<whole_type>(other);
-            return BITFILLED_ASSIGN_RETURN_EXPR(detail::descriptor_cast<whole_type>(*this));
+            detail::descriptor_cast<whole_type<>>(*this) =
+                detail::descriptor_cast<whole_type<>>(other);
+            return BITFILLED_ASSIGN_RETURN_EXPR(detail::descriptor_cast<whole_type<>>(*this));
         }
         else
         {
