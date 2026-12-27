@@ -96,4 +96,9 @@ constexpr std::size_t byte_width(T integral)
 template <typename T>
 constexpr inline std::size_t aligned_size = sizeof(T) / alignof(T);
 
+/// @brief  The number of bits a bit field value of type T can hold (1 for bool).
+template <typename T>
+constexpr inline std::size_t value_bits =
+    std::is_same_v<std::remove_cv_t<T>, bool> ? 1 : sizeof(T) * byte_bits;
+
 } // namespace bitfilled

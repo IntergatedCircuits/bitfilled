@@ -13,6 +13,7 @@
 #include <utility>
 #include "bitfilled/base_ops.hpp"
 #include "bitfilled/bits.hpp" // IWYU pragma: keep (the field types of the macros)
+#include "bitfilled/concepts.hpp"
 #include "bitfilled/macros.hpp"
 #include "bitfilled/size.hpp"
 #include <type_traits>
@@ -311,16 +312,19 @@ constexpr TVal from_field_word(TWord word, std::size_t width)
     return static_cast<TVal>(word);
 }
 
+/// @brief  The bounds of a span field (see @ref get_bits, @ref set_bits) for @ref check_field:
+///         the value width of @ref bytes_ops, while the span size is only checked at run time.
+struct span_field_bounds
+{
+    using int_type = std::uint64_t;
+    static constexpr std::size_t storage_bits() { return std::numeric_limits<std::size_t>::max(); }
+};
+
 /// @brief  Check the compile-time bit range and value type of a span field.
 template <typename TVal, std::size_t FIRST_BIT, std::size_t LAST_BIT>
 constexpr void check_static_span_field()
 {
-    static_assert(BitfieldValue<TVal>,
-                  "bit field value type must be a cv-unqualified integral or enum type");
-    static_assert(BitRangeFitsValue<TVal, FIRST_BIT, LAST_BIT>,
-                  "bit field is wider than its value type");
-    static_assert(LAST_BIT - FIRST_BIT < value_bits<std::uint64_t>,
-                  "bit field is wider than the widest supported value type");
+    check_field<TVal, span_field_bounds, FIRST_BIT, LAST_BIT>();
 }
 
 /// @brief  Check that a run-time bit range is valid, and fits in a byte span and in TVal.
@@ -349,30 +353,6 @@ struct bytes_ops
   protected:
     using codec = detail::byte_codec<T::endianness>;
 
-    template <typename TVal, std::size_t FIRST_BIT, std::size_t LAST_BIT>
-    static constexpr void check_field()
-    {
-        static_assert(BitfieldValue<TVal>,
-                      "bit field value type must be a cv-unqualified integral or enum type");
-        static_assert(BitRangeFitsStorage<bytes_ops, FIRST_BIT, LAST_BIT>,
-                      "bit field exceeds the width of its storage");
-        static_assert(BitRangeFitsValue<TVal, FIRST_BIT, LAST_BIT>,
-                      "bit field is wider than its value type");
-        static_assert(LAST_BIT - FIRST_BIT < value_bits<int_type>,
-                      "bit field is wider than the widest supported value type");
-    }
-    template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET>
-    static constexpr void check_items()
-    {
-        static_assert(BitfieldValue<TVal>,
-                      "bit field value type must be a cv-unqualified integral or enum type");
-        static_assert(BitRangeFitsStorage<bytes_ops, OFFSET, OFFSET + (ITEM_SIZE * ITEM_COUNT) - 1>,
-                      "bit field set exceeds the width of its storage");
-        static_assert(BitRangeFitsValue<TVal, 0, ITEM_SIZE - 1>,
-                      "bit field set item is wider than its value type");
-        static_assert(ITEM_SIZE <= value_bits<int_type>,
-                      "bit field set item is wider than the widest supported value type");
-    }
     template <std::size_t ITEM_SIZE, std::size_t OFFSET>
     static constexpr detail::item_layout items_layout()
     {
@@ -394,48 +374,59 @@ struct bytes_ops
     template <typename Tptr>
     static copy_cv_t<Tptr&, T> owner(Tptr& ptr)
     {
-        // cast through void* as the empty bit field type has a smaller alignment requirement
-        return *static_cast<std::add_pointer_t<copy_cv_t<Tptr, T>>>(
-            static_cast<std::add_pointer_t<copy_cv_t<Tptr, void>>>(&ptr));
+        return detail::descriptor_owner<T>(ptr);
     }
 
   public:
     template <std::size_t FIRST_BIT, std::size_t LAST_BIT, typename TVal>
     static void set_field(BITFILLED_FIELD_PROPS_PARAM_T& bf, TVal value)
     {
-        check_field<TVal, FIRST_BIT, LAST_BIT>();
-        using word = codec::template layout<FIRST_BIT, LAST_BIT>::word;
-        codec::template write<FIRST_BIT, LAST_BIT>(owner(bf).as_array(), static_cast<word>(value));
+        detail::check_field<TVal, bytes_ops, FIRST_BIT, LAST_BIT>();
+        // only instantiate the byte operations for a valid range (avoiding follow-up errors)
+        if constexpr (FIRST_BIT <= LAST_BIT)
+        {
+            using word = codec::template layout<FIRST_BIT, LAST_BIT>::word;
+            codec::template write<FIRST_BIT, LAST_BIT>(owner(bf).as_array(),
+                                                       static_cast<word>(value));
+        }
     }
 
     template <typename TVal, std::size_t FIRST_BIT, std::size_t LAST_BIT>
     static TVal get_field(const BITFILLED_FIELD_PROPS_PARAM_T& bf)
     {
-        check_field<TVal, FIRST_BIT, LAST_BIT>();
-        auto typeval =
-            static_cast<TVal>(codec::template read<FIRST_BIT, LAST_BIT>(owner(bf).as_array()));
-        return bitfield_props<FIRST_BIT, LAST_BIT>::sign_extend(typeval);
+        detail::check_field<TVal, bytes_ops, FIRST_BIT, LAST_BIT>();
+        // only instantiate the byte operations for a valid range (avoiding follow-up errors)
+        if constexpr (FIRST_BIT <= LAST_BIT)
+        {
+            auto typeval =
+                static_cast<TVal>(codec::template read<FIRST_BIT, LAST_BIT>(owner(bf).as_array()));
+            return bitfield_props<FIRST_BIT, LAST_BIT>::sign_extend(typeval);
+        }
+        else
+        {
+            return TVal{};
+        }
     }
 
     template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET, typename TVal>
     static void set_item(BITFILLED_FIELDSET_PROPS_PARAM_T& bf, std::size_t index, TVal value)
     {
-        check_items<TVal, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+        using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>;
+        detail::check_items<TVal, bytes_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
         codec::template write<ITEM_SIZE, items_layout<ITEM_SIZE, OFFSET>()>(
-            owner(bf).as_array(),
-            regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>::offset(index),
+            owner(bf).as_array(), props::offset(index),
             static_cast<detail::bytes_word_t<ITEM_SIZE>>(value));
     }
 
     template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET>
     static TVal get_item(const BITFILLED_FIELDSET_PROPS_PARAM_T& bf, std::size_t index)
     {
-        check_items<TVal, ITEM_SIZE, ITEM_COUNT, OFFSET>();
-        auto typeval =
-            static_cast<TVal>(codec::template read<ITEM_SIZE, items_layout<ITEM_SIZE, OFFSET>()>(
-                owner(bf).as_array(),
-                regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>::offset(index)));
-        return regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>::sign_extend(typeval);
+        using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>;
+        detail::check_items<TVal, bytes_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+        auto typeval = static_cast<TVal>(
+            codec::template read<ITEM_SIZE, items_layout<ITEM_SIZE, OFFSET>()>(
+                owner(bf).as_array(), props::offset(index)));
+        return props::sign_extend(typeval);
     }
 };
 
@@ -557,15 +548,23 @@ template <std::endian ENDIAN, std::size_t FIRST_BIT, std::size_t LAST_BIT,
 [[nodiscard]] constexpr std::optional<TVal> get_bits(std::span<const std::uint8_t> data)
 {
     detail::check_static_span_field<TVal, FIRST_BIT, LAST_BIT>();
-    if ((LAST_BIT / byte_bits) >= data.size())
+    // only instantiate the byte operations for a valid range (avoiding follow-up errors)
+    if constexpr (FIRST_BIT <= LAST_BIT)
+    {
+        if ((LAST_BIT / byte_bits) >= data.size())
+        {
+            return std::nullopt;
+        }
+        // extend from a word as wide as the value type, the field's own word may be narrower
+        return detail::from_field_word<TVal>(
+            static_cast<detail::bytes_value_word_t<TVal>>(
+                detail::byte_codec<ENDIAN>::template read<FIRST_BIT, LAST_BIT>(data)),
+            1 + LAST_BIT - FIRST_BIT);
+    }
+    else
     {
         return std::nullopt;
     }
-    // extend from a word as wide as the value type, the field's own word may be narrower
-    return detail::from_field_word<TVal>(
-        static_cast<detail::bytes_value_word_t<TVal>>(
-            detail::byte_codec<ENDIAN>::template read<FIRST_BIT, LAST_BIT>(data)),
-        1 + LAST_BIT - FIRST_BIT);
 }
 
 /// @brief  Writes a bit field located at a compile-time position of a byte span.
@@ -584,13 +583,22 @@ template <std::endian ENDIAN, std::size_t FIRST_BIT, std::size_t LAST_BIT, typen
 [[nodiscard]] constexpr bool set_bits(std::span<std::uint8_t> data, TVal value)
 {
     detail::check_static_span_field<TVal, FIRST_BIT, LAST_BIT>();
-    if ((LAST_BIT / byte_bits) >= data.size())
+    // only instantiate the byte operations for a valid range (avoiding follow-up errors)
+    if constexpr (FIRST_BIT <= LAST_BIT)
+    {
+        if ((LAST_BIT / byte_bits) >= data.size())
+        {
+            return false;
+        }
+        using word = detail::byte_codec<ENDIAN>::template layout<FIRST_BIT, LAST_BIT>::word;
+        detail::byte_codec<ENDIAN>::template write<FIRST_BIT, LAST_BIT>(data,
+                                                                        static_cast<word>(value));
+        return true;
+    }
+    else
     {
         return false;
     }
-    using word = detail::byte_codec<ENDIAN>::template layout<FIRST_BIT, LAST_BIT>::word;
-    detail::byte_codec<ENDIAN>::template write<FIRST_BIT, LAST_BIT>(data, static_cast<word>(value));
-    return true;
 }
 
 } // namespace bitfilled

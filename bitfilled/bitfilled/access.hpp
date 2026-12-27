@@ -30,6 +30,8 @@ constexpr enum access operator|(enum access lhs, enum access rhs)
                                     static_cast<std::uint_fast8_t>(rhs));
 }
 
+/// @brief  The type defines its access rights: `access()`.
+///         Registers define it, and so do the bit field operations whose access is limited.
 template <typename T>
 concept DefinesAccess = requires { T::access(); };
 

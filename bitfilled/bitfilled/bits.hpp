@@ -5,6 +5,7 @@
 #include <cstddef>
 #include "bitfilled/access.hpp"
 #include "bitfilled/base_ops.hpp"
+#include "bitfilled/concepts.hpp"
 #include <type_traits>
 
 namespace bitfilled
@@ -102,14 +103,22 @@ struct regbitfield_reference : public T::props_type
 ///          - assignment between bit fields copies the field value, not the descriptor.
 ///          The converting constructor only exists to support aggregate initialization of the
 ///          containing type (designated initializers), and must not be used otherwise.
-template <BitfieldValue T, typename TOps, enum access ACCESS, std::size_t FIRST_BIT,
+template <BitfieldValue T, FieldOps TOps, enum access ACCESS, std::size_t FIRST_BIT,
           std::size_t LAST_BIT = FIRST_BIT>
-    requires(BitRangeFitsStorage<TOps, FIRST_BIT, LAST_BIT> and
-             BitRangeFitsValue<T, FIRST_BIT, LAST_BIT>)
+    requires DefinableField<T, TOps, FIRST_BIT, LAST_BIT>
 struct regbitfield
 {
   private:
     static constexpr enum access access_rights = effective_access<ACCESS, TOps>;
+    /// whether the field can be read (of a volatile owner if VOLATILE)
+    template <bool VOLATILE>
+    static constexpr bool reads =
+        is_readable<access_rights> and ReadsField<TOps, T, FIRST_BIT, LAST_BIT, VOLATILE>;
+    /// whether the field can be written (of a volatile owner if VOLATILE)
+    template <bool VOLATILE>
+    static constexpr bool writes =
+        is_writeable<access_rights> and
+        WritesField<TOps, T, FIRST_BIT, LAST_BIT, VOLATILE>;
 
     // only the owner class may copy the descriptor, as part of copying itself
     friend detail::owner_of<TOps>::type;
@@ -136,7 +145,7 @@ struct regbitfield
     /// @note   Accepts plain values only (no bit fields, proxies or other classes),
     ///         so it is never used to convert a bit field into a detached copy of itself.
     template <BitfieldValue U>
-        requires(is_writeable<access_rights> and std::is_convertible_v<U, T>)
+        requires(writes<false> and std::is_convertible_v<U, T>)
     constexpr regbitfield(U other)
     {
         *this = static_cast<T>(other);
@@ -146,10 +155,13 @@ struct regbitfield
     regbitfield(regbitfield&) = delete;
     regbitfield(regbitfield&&) = delete;
     regbitfield& operator=(regbitfield&&) = delete;
+    regbitfield& operator=(const regbitfield&)
+        requires(!is_readwrite<access_rights>)
+    = delete;
 
     BITFILLED_ASSIGN_RETURN_DECL(auto)
     operator=(T other)
-        requires(is_writeable<access_rights>)
+        requires(writes<false>)
     {
         TOps::set_field(detail::descriptor_cast<props_type>(*this), other);
         return BITFILLED_ASSIGN_RETURN_EXPR(
@@ -158,7 +170,7 @@ struct regbitfield
     // clang-format off
     BITFILLED_ASSIGN_RETURN_DECL(auto)
     operator=(T other) volatile
-        requires(is_writeable<access_rights>)
+        requires(writes<true>)
     {
         TOps::set_field(detail::descriptor_cast<props_type>(*this), other);
         return BITFILLED_ASSIGN_RETURN_EXPR(
@@ -166,24 +178,21 @@ struct regbitfield
     }
     // clang-format on
     operator T() const
-        requires(is_readable<access_rights>)
+        requires(reads<false>)
     {
         return TOps::template get_field<T>(detail::descriptor_cast<props_type>(*this));
     }
     // clang-format off
     operator T() const volatile
-        requires(is_readable<access_rights>)
+        requires(reads<true>)
     {
         return TOps::template get_field<T>(detail::descriptor_cast<props_type>(*this));
     }
     // clang-format on
 
-    regbitfield& operator=(const regbitfield&)
-        requires(!is_readwrite<access_rights>)
-    = delete;
     BITFILLED_ASSIGN_RETURN_DECL(auto)
     operator=(const regbitfield & other)
-        requires(is_readwrite<access_rights>)
+        requires(is_readwrite<access_rights> and reads<false> and writes<false>)
     {
         auto value = static_cast<T>(other);
         TOps::set_field(detail::descriptor_cast<props_type>(*this), value);
@@ -193,7 +202,7 @@ struct regbitfield
     // clang-format off
     BITFILLED_ASSIGN_RETURN_DECL(auto)
     operator=(const regbitfield & other) volatile
-        requires(is_readwrite<access_rights>)
+        requires(is_readwrite<access_rights> and reads<false> and writes<true>)
     {
         auto value = static_cast<T>(other);
         TOps::set_field(detail::descriptor_cast<props_type>(*this), value);
@@ -211,11 +220,9 @@ using bitfield = regbitfield<T, TOps, access::readwrite, FIRST_BIT, LAST_BIT>;
 /// @details Like @ref regbitfield, it is a stateless descriptor with the same construction and
 ///          copy restrictions. Its items are accessed by operator[], which returns the item value
 ///          for read-only sets, and a @ref regbitfield_reference proxy for writeable sets.
-template <BitfieldValue T, typename TOps, enum access ACCESS, std::size_t ITEM_SIZE,
+template <BitfieldValue T, FieldOps TOps, enum access ACCESS, std::size_t ITEM_SIZE,
           std::size_t ITEM_COUNT, std::size_t OFFSET = 0>
-    requires((ITEM_SIZE > 0) and (ITEM_COUNT > 0) and
-             BitRangeFitsStorage<TOps, OFFSET, OFFSET + (ITEM_SIZE * ITEM_COUNT) - 1> and
-             BitRangeFitsValue<T, 0, ITEM_SIZE - 1>)
+    requires DefinableItems<T, TOps, ITEM_SIZE, ITEM_COUNT, OFFSET>
 struct regbitfieldset
 {
   private:
@@ -242,7 +249,6 @@ struct regbitfieldset
     regbitfieldset(regbitfieldset&) = delete;
     regbitfieldset(regbitfieldset&&) = delete;
     regbitfieldset& operator=(regbitfieldset&&) = delete;
-
     regbitfieldset& operator=(const regbitfieldset&)
         requires(!is_readwrite<access_rights>)
     = delete;
@@ -251,28 +257,46 @@ struct regbitfieldset
     static constexpr std::size_t total_bits = ITEM_COUNT * ITEM_SIZE;
     // whether all items fit in the storage integer type, so that they can be copied at once
     // (the item value type might be narrower, e.g. bool)
-    static constexpr bool copy_whole = []() constexpr
-    {
-        if constexpr (requires { typename TOps::int_type; })
-        {
-            return total_bits <= value_bits<typename TOps::int_type>;
-        }
-        else
-        {
-            return false;
-        }
-    }();
+    static constexpr bool copy_whole =
+        requires { typename TOps::int_type; } and
+        (total_bits <= value_bits<detail::ops_int_t<TOps>>);
+    /// whether the items can be read (of a volatile owner if VOLATILE)
+    template <bool VOLATILE>
+    static constexpr bool reads_items =
+        is_readable<access_rights> and
+        ReadsItems<TOps, T, ITEM_SIZE, ITEM_COUNT, OFFSET, VOLATILE>;
+    /// whether the items can be written (of a volatile owner if VOLATILE)
+    template <bool VOLATILE>
+    static constexpr bool writes_items =
+        is_writeable<access_rights> and
+        WritesItems<TOps, T, ITEM_SIZE, ITEM_COUNT, OFFSET, VOLATILE>;
+    /// whether all items can be read at once, as an integer
+    template <bool VOLATILE>
+    static constexpr bool reads_whole =
+        copy_whole and is_readable<access_rights> and
+        ReadsField<TOps, detail::ops_int_t<TOps>, OFFSET, OFFSET + total_bits - 1, VOLATILE>;
+    /// whether all items can be written at once, from an integer
+    template <bool VOLATILE>
+    static constexpr bool writes_whole =
+        copy_whole and is_writeable<access_rights> and
+        WritesField<TOps, detail::ops_int_t<TOps>, OFFSET, OFFSET + total_bits - 1, VOLATILE>;
+    /// whether the set can be copied from a (non-volatile) set
+    template <bool VOLATILE>
+    static constexpr bool copies = is_readwrite<access_rights> and
+                                   (copy_whole ? (reads_whole<false> and writes_whole<VOLATILE>)
+                                               : (reads_items<false> and writes_items<VOLATILE>));
 
   public:
     BITFILLED_ASSIGN_RETURN_DECL(auto&)
     operator=(const regbitfieldset & other)
-        requires(is_readwrite<access_rights>)
+        requires(copies<false>)
     {
         if constexpr (copy_whole)
         {
-            using whole_type =
-                regbitfield<typename TOps::int_type, TOps, ACCESS, OFFSET, OFFSET + total_bits - 1>;
-            detail::descriptor_cast<whole_type>(*this) = detail::descriptor_cast<whole_type>(other);
+            using whole_type = regbitfield<typename TOps::int_type, TOps, ACCESS, OFFSET,
+                                           OFFSET + total_bits - 1>;
+            detail::descriptor_cast<whole_type>(*this) =
+                detail::descriptor_cast<whole_type>(other);
             return BITFILLED_ASSIGN_RETURN_EXPR(detail::descriptor_cast<whole_type>(*this));
         }
         else
@@ -289,13 +313,14 @@ struct regbitfieldset
     // clang-format off
     BITFILLED_ASSIGN_RETURN_DECL(auto&)
     operator=(const regbitfieldset& other) volatile
-        requires(is_readwrite<access_rights>)
+        requires(copies<true>)
     {
         if constexpr (copy_whole)
         {
-            using whole_type =
-                regbitfield<typename TOps::int_type, TOps, ACCESS, OFFSET, OFFSET + total_bits - 1>;
-            detail::descriptor_cast<whole_type>(*this) = detail::descriptor_cast<whole_type>(other);
+            using whole_type = regbitfield<typename TOps::int_type, TOps, ACCESS, OFFSET,
+                                           OFFSET + total_bits - 1>;
+            detail::descriptor_cast<whole_type>(*this) =
+                detail::descriptor_cast<whole_type>(other);
             return BITFILLED_ASSIGN_RETURN_EXPR(detail::descriptor_cast<whole_type>(*this));
         }
         else
@@ -311,26 +336,26 @@ struct regbitfieldset
     }
     // clang-format on
     auto operator[](std::size_t pos) const
-        requires(is_readable<access_rights>)
+        requires(reads_items<false>)
     {
         return TOps::template get_item<T>(detail::descriptor_cast<props_type>(*this), pos);
     }
     // clang-format off
     auto operator[](std::size_t pos) const volatile
-        requires(is_readable<access_rights>)
+        requires(reads_items<true>)
     {
         return TOps::template get_item<T>(detail::descriptor_cast<props_type>(*this), pos);
     }
     // clang-format on
     auto operator[](std::size_t pos)
-        requires(is_writeable<access_rights>)
+        requires(writes_items<false>)
     {
         return regbitfield_reference<regbitfieldset>{detail::descriptor_cast<props_type>(*this),
                                                      pos};
     }
     // clang-format off
     auto operator[](std::size_t pos) volatile
-        requires(is_writeable<access_rights>)
+        requires(writes_items<true>)
     {
         return regbitfield_reference<regbitfieldset, true>{
             detail::descriptor_cast<props_type>(*this), pos};
@@ -345,5 +370,14 @@ struct regbitfieldset
 template <typename T, typename TOps, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT,
           std::size_t OFFSET = 0>
 using bitfieldset = regbitfieldset<T, TOps, access::readwrite, ITEM_SIZE, ITEM_COUNT, OFFSET>;
+
+/// @brief  Reads a bit field as its value type. Generic code (e.g. test frameworks) takes its
+///         arguments by value or copies them, which the bit field descriptors don't allow.
+template <typename F>
+    requires ReadableField<const F>
+detail::field_value_t<F> value_of(const F& field)
+{
+    return static_cast<detail::field_value_t<F>>(field);
+}
 
 } // namespace bitfilled

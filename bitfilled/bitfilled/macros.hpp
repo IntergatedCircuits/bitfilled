@@ -27,22 +27,26 @@
     {                                                                                              \
         return bf_ops::template get_field<TVal, FIRST_BIT, LAST_BIT>(*this);                       \
     }                                                                                              \
-    template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET>    \
+    template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT,                        \
+              std::size_t OFFSET = 0>                                                              \
     void _set_item(std::size_t index, TVal value)                                                  \
     {                                                                                              \
         bf_ops::template set_item<ITEM_SIZE, ITEM_COUNT, OFFSET>(*this, index, value);             \
     }                                                                                              \
-    template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET>    \
+    template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT,                        \
+              std::size_t OFFSET = 0>                                                              \
     void _set_item(std::size_t index, TVal value) volatile                                         \
     {                                                                                              \
         bf_ops::template set_item<ITEM_SIZE, ITEM_COUNT, OFFSET>(*this, index, value);             \
     }                                                                                              \
-    template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET>    \
+    template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT,                        \
+              std::size_t OFFSET = 0>                                                              \
     auto _get_item(std::size_t index) const                                                        \
     {                                                                                              \
         return bf_ops::template get_item<TVal, ITEM_SIZE, ITEM_COUNT, OFFSET>(*this, index);       \
     }                                                                                              \
-    template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET>    \
+    template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT,                        \
+              std::size_t OFFSET = 0>                                                              \
     auto _get_item(std::size_t index) const volatile                                               \
     {                                                                                              \
         return bf_ops::template get_item<TVal, ITEM_SIZE, ITEM_COUNT, OFFSET>(*this, index);       \
@@ -94,13 +98,20 @@
     [[no_unique_address]] ::bitfilled::regbitfieldset<TYPE, bf_ops, ::bitfilled::access::ACCESS,   \
                                                       __VA_ARGS__>
 
+// NOLINTEND(bugprone-macro-parentheses)
+
 #endif
 
-/// @brief Check that the bit field owner class doesn't add storage to its superclass.
-/// @details The class is incomplete at class scope, so the check is placed in a member function
-/// body, where it is evaluated once the class is complete (for non-template classes only).
+/// @brief Check that the bit field owner class derives from a bit field storage type
+/// (@ref bitfilled::BitfieldStorage), and doesn't add storage to it.
+/// @details The class is incomplete at class scope, so the size check is placed in a member
+/// function body, where it is evaluated once the class is complete (for non-template classes
+/// only, check class templates with @ref bitfilled::BitfieldOwner).
 /// @param CLASS the current class name
 #define BF_OWNER_SIZE_CHECK(CLASS)                                                                 \
+    static_assert(::bitfilled::BitfieldStorage<superclass>,                                        \
+                  "the owner must derive from a bit field storage type, "                          \
+                  "e.g. host_integer, packed_integer, bytes or mmreg");                            \
     static constexpr void bf_owner_size_check_() noexcept                                          \
     {                                                                                              \
         static_assert(sizeof(CLASS) == sizeof(superclass),                                         \

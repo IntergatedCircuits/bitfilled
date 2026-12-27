@@ -10,14 +10,12 @@
 #include "bitfilled/base_ops.hpp"
 #include "bitfilled/bits.hpp" // IWYU pragma: keep (the field types of the macros)
 #include "bitfilled/bytes.hpp"
+#include "bitfilled/concepts.hpp"
 #include "bitfilled/macros.hpp"
 #include "bitfilled/size.hpp"
 
 namespace bitfilled
 {
-
-template <typename T>
-concept Integral = std::is_integral_v<T>;
 
 /// @brief  An array type for flexibly storing an integer value.
 template <std::size_t SIZE>

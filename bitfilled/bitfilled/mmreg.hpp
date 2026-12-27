@@ -6,6 +6,7 @@
 #include "bitfilled/access.hpp"
 #include "bitfilled/base_ops.hpp"
 #include "bitfilled/bits.hpp" // IWYU pragma: keep (the field types of the macros)
+#include "bitfilled/concepts.hpp"
 #include "bitfilled/macros.hpp"
 #include "bitfilled/size.hpp"
 
@@ -71,6 +72,9 @@ struct mmr_rw
 } // namespace detail
 
 /// @brief  mmreg represents a memory mapped register.
+/// @tparam T: the underlying integer type of the register
+/// @tparam ACCESS: the access rights of the register
+/// @tparam TOps: the type containing the bitfield_ops type for bitfield operations
 template <Integral T, enum access ACCESS = access::readwrite, typename TOps = bitfilled::base>
 struct mmreg : public detail::accesscondition<ACCESS, detail::mmr_r<T>, detail::mmr_w<T>,
                                               detail::mmr_rw<T>>::type

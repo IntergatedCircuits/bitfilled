@@ -1,44 +1,58 @@
 #pragma once
 
+#include <cstddef>
+#include <utility>
+#include "bitfilled/bits.hpp"
+#include "bitfilled/concepts.hpp"
 #include <type_traits>
 
 namespace bitfilled_test
 {
 
-/// @brief  Properties every bit field descriptor (BF_BITS, BF_BITSET, BF_MMREGBITS, ...) must have.
-///         They are empty, stateless members of their owner, so:
-///         - constructing or destroying them must not execute any code,
-///         - they must not be copyable or movable outside of their owner's own copy, as a copy
-///           detached from its owner would access memory beyond itself.
-///         Not applicable to MSVC, where bit fields are `__declspec(property)` accessors.
-template <typename F>
-concept stateless_field =
-    std::is_empty_v<F> and std::is_trivially_default_constructible_v<F> and
-    std::is_trivially_destructible_v<F> and not std::is_copy_constructible_v<F> and
-    not std::is_constructible_v<F, F&> and not std::is_move_constructible_v<F> and
-    not std::is_convertible_v<const F&, F> and not std::is_convertible_v<F&, F> and
-    not std::is_move_assignable_v<F>;
-
-/// @brief  The owner's construction never executes bit field code, and adds no storage.
+/// @brief  The owner's construction never executes bit field code, and adds no storage
+///         (@ref bitfilled::BitfieldOwner), and it can be copied.
 template <typename T>
-concept passive_owner =
-    std::is_trivially_copy_constructible_v<T> and std::is_trivially_destructible_v<T> and
-    (sizeof(T) == sizeof(typename T::superclass));
+concept passive_owner = bitfilled::BitfieldOwner<T> and std::is_trivially_copy_constructible_v<T>;
 
-/// @brief  Read a bit field (or a bit field set item proxy) as its value type.
-///         boost.ut and other generic code take their arguments by value or copy them,
-///         which bit field descriptors don't allow (by design).
+/// @brief  Read a bit field as its value type (see @ref bitfilled::value_of), or pass anything
+///         else (bit field set item proxies, values, MSVC property fields) through.
 template <typename F>
 constexpr auto value_of(const F& field)
 {
-    if constexpr (requires { typename F::value_type; })
+    if constexpr (bitfilled::ReadableField<const F>)
     {
-        return static_cast<F::value_type>(field);
+        return bitfilled::value_of(field);
     }
     else
     {
         return field;
     }
+}
+
+/// @return whether the bit field definition is valid (@ref bitfilled::DefinableField),
+///         checking that the descriptor accepts exactly the valid definitions
+template <typename T, typename TOps, std::size_t FIRST_BIT, std::size_t LAST_BIT>
+consteval bool definable_field()
+{
+    constexpr bool definable = bitfilled::DefinableField<T, TOps, FIRST_BIT, LAST_BIT>;
+    static_assert(
+        definable == requires { typename bitfilled::bitfield<T, TOps, FIRST_BIT, LAST_BIT>; },
+        "the bit field descriptor and DefinableField disagree");
+    return definable;
+}
+
+/// @return whether the bit field set definition is valid (@ref bitfilled::DefinableItems),
+///         checking that the descriptor accepts exactly the valid definitions
+template <typename T, typename TOps, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT,
+          std::size_t OFFSET>
+consteval bool definable_items()
+{
+    constexpr bool definable = bitfilled::DefinableItems<T, TOps, ITEM_SIZE, ITEM_COUNT, OFFSET>;
+    static_assert(
+        definable == requires {
+            typename bitfilled::bitfieldset<T, TOps, ITEM_SIZE, ITEM_COUNT, OFFSET>;
+        }, "the bit field set descriptor and DefinableItems disagree");
+    return definable;
 }
 
 } // namespace bitfilled_test
@@ -47,3 +61,10 @@ constexpr auto value_of(const F& field)
 ///         Used to verify that unintended uses of the API fail to compile.
 #define BF_TEST_VALID(TYPE, EXPR)                                                                  \
     std::is_invocable_v<decltype([](auto& self) -> decltype((void)(EXPR)) {}), TYPE&>
+
+/// @brief  The type of the MEMBER (e.g. `FIELD`) of a TYPE
+///         object (e.g. `volatile reg`), with the cv-qualifiers it is accessed with, for the
+///         descriptor concepts:
+///         `bitfilled::WritableField<BF_TEST_MEMBER_T(volatile reg, EN)>`
+#define BF_TEST_MEMBER_T(TYPE, MEMBER)                                                             \
+    std::remove_reference_t<decltype((std::declval<TYPE&>().MEMBER))>

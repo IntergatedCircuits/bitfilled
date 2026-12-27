@@ -19,7 +19,7 @@ struct bitband
     ///         ( @ref host_integer and @ref mmreg )
     /// @tparam T
     /// @tparam ACCESS
-    template <typename T, enum access ACCESS>
+    template <typename T, enum access ACCESS = access::readwrite>
     struct bitfield_ops : private base::bitfield_ops<T, ACCESS>
     {
         using base_ops = base::bitfield_ops<T, ACCESS>;
@@ -55,13 +55,13 @@ struct bitband
         {
             if constexpr (FIRST_BIT == LAST_BIT)
             {
-                base_ops::template check_field<TVal, FIRST_BIT, LAST_BIT>();
+                detail::check_field<TVal, base_ops, FIRST_BIT, LAST_BIT>();
                 const auto intval = static_cast<base_ops::int_type>(value);
                 bitmemory(bf, FIRST_BIT) = intval;
             }
             else
             {
-                return base_ops::set_field(bf, value);
+                base_ops::set_field(bf, value);
             }
         }
         template <std::size_t FIRST_BIT, std::size_t LAST_BIT, typename TVal>
@@ -70,13 +70,13 @@ struct bitband
         {
             if constexpr (FIRST_BIT == LAST_BIT)
             {
-                base_ops::template check_field<TVal, FIRST_BIT, LAST_BIT>();
+                detail::check_field<TVal, base_ops, FIRST_BIT, LAST_BIT>();
                 const auto intval = static_cast<base_ops::int_type>(value);
                 bitmemory(bf, FIRST_BIT) = intval;
             }
             else
             {
-                return base_ops::set_field(bf, value);
+                base_ops::set_field(bf, value);
             }
         }
         template <typename TVal, std::size_t FIRST_BIT, std::size_t LAST_BIT>
@@ -85,7 +85,7 @@ struct bitband
         {
             if constexpr (FIRST_BIT == LAST_BIT)
             {
-                base_ops::template check_field<TVal, FIRST_BIT, LAST_BIT>();
+                detail::check_field<TVal, base_ops, FIRST_BIT, LAST_BIT>();
                 auto typeval = static_cast<TVal>(bitmemory(bf, FIRST_BIT));
                 return bf.sign_extend(typeval);
             }
@@ -100,7 +100,7 @@ struct bitband
         {
             if constexpr (FIRST_BIT == LAST_BIT)
             {
-                base_ops::template check_field<TVal, FIRST_BIT, LAST_BIT>();
+                detail::check_field<TVal, base_ops, FIRST_BIT, LAST_BIT>();
                 auto typeval = static_cast<TVal>(bitmemory(bf, FIRST_BIT));
                 return bf.sign_extend(typeval);
             }
@@ -116,13 +116,13 @@ struct bitband
         {
             if constexpr (ITEM_SIZE == 1)
             {
-                base_ops::template check_items<TVal, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+                detail::check_items<TVal, base_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
                 const auto intval = static_cast<base_ops::int_type>(value);
                 bitmemory(bf, bf.offset(index)) = intval;
             }
             else
             {
-                return base_ops::set_item(bf, index, value);
+                base_ops::set_item(bf, index, value);
             }
         }
         template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET, typename TVal>
@@ -132,13 +132,13 @@ struct bitband
         {
             if constexpr (ITEM_SIZE == 1)
             {
-                base_ops::template check_items<TVal, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+                detail::check_items<TVal, base_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
                 const auto intval = static_cast<base_ops::int_type>(value);
                 bitmemory(bf, bf.offset(index)) = intval;
             }
             else
             {
-                return base_ops::set_item(bf, index, value);
+                base_ops::set_item(bf, index, value);
             }
         }
         template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET>
@@ -148,7 +148,7 @@ struct bitband
         {
             if constexpr (ITEM_SIZE == 1)
             {
-                base_ops::template check_items<TVal, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+                detail::check_items<TVal, base_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
                 auto typeval = static_cast<TVal>(bitmemory(bf, bf.offset(index)));
                 return bf.sign_extend(typeval);
             }
@@ -164,7 +164,7 @@ struct bitband
         {
             if constexpr (ITEM_SIZE == 1)
             {
-                base_ops::template check_items<TVal, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+                detail::check_items<TVal, base_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
                 auto typeval = static_cast<TVal>(bitmemory(bf, bf.offset(index)));
                 return bf.sign_extend(typeval);
             }

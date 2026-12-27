@@ -5,6 +5,7 @@
 #include <concepts>
 #include <cstddef>
 #include "bitfilled/access.hpp"
+#include "bitfilled/concepts.hpp"
 #include "bitfilled/macros.hpp"
 #include "bitfilled/size.hpp"
 #include <type_traits>
@@ -68,46 +69,23 @@ copy_cv_t<TFrom&, TTo> descriptor_cast(TFrom& from)
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
     return reinterpret_cast<copy_cv_t<TFrom&, TTo>>(from);
 }
-} // namespace detail
 
-/// @brief  The number of bits a bit field value of type T can hold (1 for bool).
-template <typename T>
-constexpr inline std::size_t value_bits =
-    std::is_same_v<std::remove_cv_t<T>, bool> ? 1 : sizeof(T) * byte_bits;
-
-/// @brief  Bit field values are restricted to the types that standard bit fields support.
-template <typename T>
-concept BitfieldValue =
-    (std::integral<T> or std::is_enum_v<T>) and std::is_same_v<T, std::remove_cv_t<T>>;
-
-namespace detail
+/// @brief  The object that a bit field descriptor is located at, keeping the descriptor's
+///         cv-qualifiers: the descriptor's owner (the storage).
+/// @details This is the one place where a descriptor reaches memory beyond itself. It relies on
+///          the descriptor being an empty `[[no_unique_address]]` member at the owner's address,
+///          which @ref BitfieldOwner checks (a second descriptor of the same type would be placed
+///          elsewhere, growing the owner). The cast is not a constant expression, so bit field
+///          accesses can't be either.
+template <typename TOwner, typename TDescriptor>
+copy_cv_t<TDescriptor&, TOwner> descriptor_owner(TDescriptor& descriptor)
 {
-template <typename TOps>
-constexpr std::size_t storage_bits()
-{
-    if constexpr (requires { TOps::storage_bits(); })
-    {
-        return TOps::storage_bits();
-    }
-    else if constexpr (requires { typename TOps::int_type; })
-    {
-        return value_bits<typename TOps::int_type>;
-    }
-    else
-    {
-        return std::numeric_limits<std::size_t>::max();
-    }
+    // cast through void* as the empty descriptor type has a smaller alignment requirement
+    // NOLINTNEXTLINE(bugprone-casting-through-void)
+    return *static_cast<std::add_pointer_t<copy_cv_t<TDescriptor, TOwner>>>(
+        static_cast<std::add_pointer_t<copy_cv_t<TDescriptor, void>>>(&descriptor));
 }
 } // namespace detail
-
-/// @brief  The bit range [FIRST_BIT, LAST_BIT] is within the storage of the bit field operations.
-template <typename TOps, std::size_t FIRST_BIT, std::size_t LAST_BIT>
-concept BitRangeFitsStorage = (FIRST_BIT <= LAST_BIT) and (LAST_BIT < detail::storage_bits<TOps>());
-
-/// @brief  The value type can represent all bits of the bit range [FIRST_BIT, LAST_BIT].
-template <typename T, std::size_t FIRST_BIT, std::size_t LAST_BIT>
-concept BitRangeFitsValue =
-    BitfieldValue<T> and (FIRST_BIT <= LAST_BIT) and (1 + LAST_BIT - FIRST_BIT <= value_bits<T>);
 
 /// @brief  The access rights of a bit field are limited by the access rights of its storage.
 template <enum access ACCESS, typename TOps>
@@ -127,7 +105,7 @@ inline constexpr enum access effective_access = []() constexpr
 ///         The bit fields grant their owner exclusive access to their (trivial) copy constructor,
 ///         which keeps the owner copyable, while preventing copies of the bit fields elsewhere.
 ///         Use it through the @ref BF_OWNER (or @ref BF_COPY_SUPERCLASS) macro.
-template <typename TOps, typename TOwner>
+template <FieldOps TOps, typename TOwner>
 struct owned_ops : public TOps
 {
     using owner_type = TOwner;
@@ -148,6 +126,43 @@ struct owner_of<TOps>
 {
     using type = TOps::owner_type;
 };
+
+/// @brief  Reports why a bit field isn't a @ref DefinableField, one cause at a time. The bit field
+///         operations call it, as the descriptors' constraints aren't checked on MSVC.
+template <typename TVal, typename TOps, std::size_t FIRST_BIT, std::size_t LAST_BIT>
+constexpr void check_field()
+{
+    static_assert(BitfieldValue<TVal>,
+                  "bit field value type must be a cv-unqualified integral or enum type");
+    static_assert(FIRST_BIT <= LAST_BIT, "bit field range is reversed (FIRST_BIT > LAST_BIT)");
+    // the checks below assume a valid range, don't repeat the error with a wrong cause
+    static_assert((FIRST_BIT > LAST_BIT) or BitRangeFitsStorage<TOps, FIRST_BIT, LAST_BIT>,
+                  "bit field exceeds the width of its storage");
+    static_assert((FIRST_BIT > LAST_BIT) or BitRangeFitsValue<TVal, FIRST_BIT, LAST_BIT>,
+                  "bit field is wider than its value type");
+    static_assert((FIRST_BIT > LAST_BIT) or
+                      BitRangeFitsValue<ops_int_t<TOps>, FIRST_BIT, LAST_BIT>,
+                  "bit field is wider than the integer type of its operations");
+}
+
+/// @brief  Reports why a bit field set isn't @ref DefinableItems, one cause at a time.
+template <typename TVal, typename TOps, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT,
+          std::size_t OFFSET>
+constexpr void check_items()
+{
+    static_assert(BitfieldValue<TVal>,
+                  "bit field value type must be a cv-unqualified integral or enum type");
+    static_assert(ITEM_SIZE > 0, "bit field set items must be at least 1 bit wide");
+    static_assert(ITEM_COUNT > 0, "bit field set must have at least 1 item");
+    // the checks below assume a non-empty set, don't repeat the error with a wrong cause
+    static_assert((ITEM_SIZE == 0) or (ITEM_COUNT == 0) or
+                      ItemsFitStorage<TOps, ITEM_SIZE, ITEM_COUNT, OFFSET>,
+                  "bit field set exceeds the width of its storage");
+    static_assert((ITEM_SIZE == 0) or BitRangeFitsValue<TVal, 0, ITEM_SIZE - 1>,
+                  "bit field set item is wider than its value type");
+    static_assert((ITEM_SIZE == 0) or BitRangeFitsValue<ops_int_t<TOps>, 0, ITEM_SIZE - 1>,
+                  "bit field set item is wider than the integer type of its operations");
+}
 } // namespace detail
 
 /// @brief  The bitfield_props class stores the bitfield location information.
@@ -156,7 +171,7 @@ struct owner_of<TOps>
 template <std::size_t FIRST_BIT, std::size_t LAST_BIT = FIRST_BIT>
 struct bitfield_props
 {
-    static_assert(LAST_BIT >= FIRST_BIT);
+    static_assert(LAST_BIT >= FIRST_BIT, "bit field range is reversed (FIRST_BIT > LAST_BIT)");
 
     constexpr static std::size_t size_bits() { return 1 + LAST_BIT - FIRST_BIT; }
     constexpr static std::size_t offset() { return FIRST_BIT; }
@@ -215,14 +230,16 @@ struct bitfield_props
 /// @tparam ITEM_COUNT: the number of items in the set
 /// @tparam OFFSET: the bit offset where the first (lowest position) item is located
 template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET = 0>
-struct regbitfieldset_props : public bitfield_props<OFFSET, ITEM_SIZE + OFFSET - 1>
+struct regbitfieldset_props
+    // a zero ITEM_SIZE is reported below, it mustn't be reported as a reversed range here
+    : public bitfield_props<OFFSET, OFFSET + ITEM_SIZE - (ITEM_SIZE > 0 ? 1 : 0)>
 {
   private:
-    using base = bitfield_props<OFFSET, ITEM_SIZE + OFFSET - 1>;
+    using base = bitfield_props<OFFSET, OFFSET + ITEM_SIZE - (ITEM_SIZE > 0 ? 1 : 0)>;
 
   public:
-    static_assert(ITEM_SIZE > 0);
-    static_assert(ITEM_COUNT > 0);
+    static_assert(ITEM_SIZE > 0, "bit field set items must be at least 1 bit wide");
+    static_assert(ITEM_COUNT > 0, "bit field set must have at least 1 item");
 
     constexpr static std::size_t offset(std::size_t index)
     {
@@ -266,40 +283,52 @@ struct base
         }
 
       protected:
-        template <typename TVal, std::size_t FIRST_BIT, std::size_t LAST_BIT>
-        static constexpr void check_field()
-        {
-            static_assert(BitfieldValue<TVal>,
-                          "bit field value type must be a cv-unqualified integral or enum type");
-            static_assert(BitRangeFitsStorage<bitfield_ops, FIRST_BIT, LAST_BIT>,
-                          "bit field exceeds the width of its storage");
-            static_assert(BitRangeFitsValue<TVal, FIRST_BIT, LAST_BIT>,
-                          "bit field is wider than its value type");
-        }
-        template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET>
-        static constexpr void check_items()
-        {
-            static_assert(BitfieldValue<TVal>,
-                          "bit field value type must be a cv-unqualified integral or enum type");
-            static_assert(
-                BitRangeFitsStorage<bitfield_ops, OFFSET, OFFSET + (ITEM_SIZE * ITEM_COUNT) - 1>,
-                "bit field set exceeds the width of its storage");
-            static_assert(BitRangeFitsValue<TVal, 0, ITEM_SIZE - 1>,
-                          "bit field set item is wider than its value type");
-        }
-
         /// @brief  The bit field properties are located at the address of their owner object.
         template <typename Tptr>
         static copy_cv_t<Tptr&, T> owner(Tptr& ptr)
         {
-            // cast through void* as the empty bit field type has a smaller alignment requirement
-            return *static_cast<std::add_pointer_t<copy_cv_t<Tptr, T>>>(
-                static_cast<std::add_pointer_t<copy_cv_t<Tptr, void>>>(&ptr));
+            return detail::descriptor_owner<T>(ptr);
         }
         template <typename Tptr>
         static auto getter(Tptr& ptr)
         {
             return static_cast<int_type>(owner(ptr));
+        }
+        /// @brief  Computes the value of the storage that a field write starts from:
+        ///         the current value, which is only read if any bit lies outside of OVERWRITTEN
+        ///         (the bits that the field write always replaces).
+        template <int_type OVERWRITTEN, typename Tptr>
+        static int_type write_base(Tptr& ptr)
+        {
+            constexpr auto storage_mask =
+                bitfield_props<0, storage_bits() - 1>::template mask<int_type>();
+            constexpr bool readable = is_readable<bitfield_ops::access()> and
+                                      not is_ephemeralwrite<bitfield_ops::access()>;
+            if constexpr (readable and ((storage_mask & ~OVERWRITTEN) != 0))
+            {
+                return getter(ptr);
+            }
+            else
+            {
+                return int_type{};
+            }
+        }
+        template <std::size_t FIRST_BIT, std::size_t LAST_BIT, typename Tptr>
+        static void write_field(Tptr& ptr, int_type value)
+        {
+            using props = bitfield_props<FIRST_BIT, LAST_BIT>;
+            constexpr auto overwritten = props::position_field(static_cast<int_type>(~int_type{}));
+            setter(ptr, props::insert_field(write_base<overwritten>(ptr), value));
+        }
+        template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET, typename Tptr>
+        static void write_item(Tptr& ptr, std::size_t index, int_type value)
+        {
+            using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>;
+            // the overwritten bits depend on the run-time index, unless there is a single item
+            constexpr auto overwritten =
+                (ITEM_COUNT == 1) ? props::position_field(static_cast<int_type>(~int_type{}), 0)
+                                  : int_type{};
+            setter(ptr, props::insert_field(write_base<overwritten>(ptr), value, index));
         }
         template <typename Tptr>
         static void setter(Tptr& ptr, int_type v)
@@ -324,40 +353,22 @@ struct base
         static void set_field(BITFILLED_FIELD_PROPS_PARAM_T& bf, TVal value)
             requires(is_writeable<bitfield_ops::access()>)
         {
-            check_field<TVal, FIRST_BIT, LAST_BIT>();
-            const auto intval = static_cast<int_type>(value);
-            if constexpr (!is_readable<bitfield_ops::access()> or
-                          is_ephemeralwrite<bitfield_ops::access()>)
-            {
-                setter(bf, bitfield_props<FIRST_BIT, LAST_BIT>::position_field(intval));
-            }
-            else
-            {
-                setter(bf, bitfield_props<FIRST_BIT, LAST_BIT>::insert_field(getter(bf), intval));
-            }
+            detail::check_field<TVal, bitfield_ops, FIRST_BIT, LAST_BIT>();
+            write_field<FIRST_BIT, LAST_BIT>(bf, static_cast<int_type>(value));
         }
         template <std::size_t FIRST_BIT, std::size_t LAST_BIT, typename TVal>
         static void set_field(volatile BITFILLED_FIELD_PROPS_PARAM_T& bf, TVal value)
             requires(is_writeable<bitfield_ops::access()>)
         {
-            check_field<TVal, FIRST_BIT, LAST_BIT>();
-            const auto intval = static_cast<int_type>(value);
-            if constexpr (!is_readable<bitfield_ops::access()> or
-                          is_ephemeralwrite<bitfield_ops::access()>)
-            {
-                setter(bf, bitfield_props<FIRST_BIT, LAST_BIT>::position_field(intval));
-            }
-            else
-            {
-                setter(bf, bitfield_props<FIRST_BIT, LAST_BIT>::insert_field(getter(bf), intval));
-            }
+            detail::check_field<TVal, bitfield_ops, FIRST_BIT, LAST_BIT>();
+            write_field<FIRST_BIT, LAST_BIT>(bf, static_cast<int_type>(value));
         }
 
         template <typename TVal, std::size_t FIRST_BIT, std::size_t LAST_BIT>
         static TVal get_field(const BITFILLED_FIELD_PROPS_PARAM_T& bf)
             requires(is_readable<bitfield_ops::access()>)
         {
-            check_field<TVal, FIRST_BIT, LAST_BIT>();
+            detail::check_field<TVal, bitfield_ops, FIRST_BIT, LAST_BIT>();
             auto typeval =
                 static_cast<TVal>(bitfield_props<FIRST_BIT, LAST_BIT>::extract_field(getter(bf)));
             return bitfield_props<FIRST_BIT, LAST_BIT>::sign_extend(typeval);
@@ -366,7 +377,7 @@ struct base
         static TVal get_field(const volatile BITFILLED_FIELD_PROPS_PARAM_T& bf)
             requires(is_readable<bitfield_ops::access()>)
         {
-            check_field<TVal, FIRST_BIT, LAST_BIT>();
+            detail::check_field<TVal, bitfield_ops, FIRST_BIT, LAST_BIT>();
             auto typeval =
                 static_cast<TVal>(bitfield_props<FIRST_BIT, LAST_BIT>::extract_field(getter(bf)));
             return bitfield_props<FIRST_BIT, LAST_BIT>::sign_extend(typeval);
@@ -376,59 +387,35 @@ struct base
         static void set_item(BITFILLED_FIELDSET_PROPS_PARAM_T& bf, std::size_t index, TVal value)
             requires(is_writeable<bitfield_ops::access()>)
         {
-            check_items<TVal, ITEM_SIZE, ITEM_COUNT, OFFSET>();
-            const auto intval = static_cast<int_type>(value);
-            if constexpr (!is_readable<bitfield_ops::access()> or
-                          is_ephemeralwrite<bitfield_ops::access()>)
-            {
-                setter(bf, regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>::position_field(
-                               intval, index));
-            }
-            else
-            {
-                setter(bf, regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>::insert_field(
-                               getter(bf), intval, index));
-            }
+            detail::check_items<TVal, bitfield_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+            write_item<ITEM_SIZE, ITEM_COUNT, OFFSET>(bf, index, static_cast<int_type>(value));
         }
         template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET, typename TVal>
-        static void set_item(volatile BITFILLED_FIELDSET_PROPS_PARAM_T& bf, std::size_t index,
-                             TVal value)
+        static void set_item(volatile BITFILLED_FIELDSET_PROPS_PARAM_T& bf,
+                             std::size_t index, TVal value)
             requires(is_writeable<bitfield_ops::access()>)
         {
-            check_items<TVal, ITEM_SIZE, ITEM_COUNT, OFFSET>();
-            const auto intval = static_cast<int_type>(value);
-            if constexpr (!is_readable<bitfield_ops::access()> or
-                          is_ephemeralwrite<bitfield_ops::access()>)
-            {
-                setter(bf, regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>::position_field(
-                               intval, index));
-            }
-            else
-            {
-                setter(bf, regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>::insert_field(
-                               getter(bf), intval, index));
-            }
+            detail::check_items<TVal, bitfield_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+            write_item<ITEM_SIZE, ITEM_COUNT, OFFSET>(bf, index, static_cast<int_type>(value));
         }
 
         template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET>
         static TVal get_item(const BITFILLED_FIELDSET_PROPS_PARAM_T& bf, std::size_t index)
             requires(is_readable<bitfield_ops::access()>)
         {
-            check_items<TVal, ITEM_SIZE, ITEM_COUNT, OFFSET>();
-            auto typeval = static_cast<TVal>(
-                regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>::extract_field(getter(bf),
-                                                                                   index));
-            return regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>::sign_extend(typeval);
+            using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>;
+            detail::check_items<TVal, bitfield_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+            auto typeval = static_cast<TVal>(props::extract_field(getter(bf), index));
+            return props::sign_extend(typeval);
         }
         template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET>
         static TVal get_item(const volatile BITFILLED_FIELDSET_PROPS_PARAM_T& bf, std::size_t index)
             requires(is_readable<bitfield_ops::access()>)
         {
-            check_items<TVal, ITEM_SIZE, ITEM_COUNT, OFFSET>();
-            auto typeval = static_cast<TVal>(
-                regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>::extract_field(getter(bf),
-                                                                                   index));
-            return regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>::sign_extend(typeval);
+            using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>;
+            detail::check_items<TVal, bitfield_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
+            auto typeval = static_cast<TVal>(props::extract_field(getter(bf), index));
+            return props::sign_extend(typeval);
         }
     };
 };

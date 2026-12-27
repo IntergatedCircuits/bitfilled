@@ -3,6 +3,7 @@
 #include "field_traits.hpp"
 #include <boost/ut.hpp>
 #include <type_traits>
+#include <utility>
 
 using namespace bitfilled;
 using namespace boost::ut;
@@ -84,35 +85,37 @@ static_assert(
 static_assert(sizeof(r_reg) == sizeof(std::uint32_t) and not std::is_copy_constructible_v<r_reg>);
 static_assert(sizeof(w_reg) == sizeof(std::uint32_t) and not std::is_copy_constructible_v<w_reg>);
 
-static_assert(bitfilled_test::stateless_field<decltype(rw_reg::COUNTFLAG)>);
-static_assert(bitfilled_test::stateless_field<decltype(rw_reg::LINES)>);
-static_assert(bitfilled_test::stateless_field<decltype(r_reg::STATES)>);
-static_assert(bitfilled_test::stateless_field<decltype(w_reg::SET)>);
-static_assert(bitfilled_test::stateless_field<mmr<access::r>::integer_t>);
+static_assert(StatelessField<decltype(rw_reg::COUNTFLAG)>);
+static_assert(StatelessField<decltype(rw_reg::LINES)>);
+static_assert(StatelessField<decltype(r_reg::STATES)>);
+static_assert(StatelessField<decltype(w_reg::SET)>);
+static_assert(StatelessField<mmr<access::r>::integer_t>);
 
 // field access is limited by both the field's and the register's access rights
 static_assert(decltype(rw_reg::COUNTFLAG)::access() == access::r);
 static_assert(decltype(r_reg::TENMS)::access() == access::r);
 static_assert(decltype(w_reg::DATA)::access() == access::w);
-static_assert(BF_TEST_VALID(volatile rw_reg, static_cast<bool>(self.COUNTFLAG)));
-static_assert(not BF_TEST_VALID(volatile rw_reg, self.COUNTFLAG = true));
+static_assert(ReadableField<BF_TEST_MEMBER_T(volatile rw_reg, COUNTFLAG)>);
+static_assert(not WritableField<BF_TEST_MEMBER_T(volatile rw_reg, COUNTFLAG)>);
 static_assert(not BF_TEST_VALID(volatile rw_reg, self.COUNTFLAG = self.COUNTFLAG));
 static_assert(BF_TEST_VALID(volatile rw_reg, self.ENABLE = self.ENABLE));
-static_assert(BF_TEST_VALID(volatile rw_reg, self.LINES[2] = true));
-static_assert(BF_TEST_VALID(volatile rw_reg, static_cast<bool>(self.LINES[2])));
-static_assert(BF_TEST_VALID(volatile r_reg, static_cast<std::uint32_t>(self.TENMS)));
-static_assert(not BF_TEST_VALID(volatile r_reg, self.TENMS = 1U));
-static_assert(BF_TEST_VALID(volatile r_reg, static_cast<bool>(self.STATES[1])));
-static_assert(not BF_TEST_VALID(volatile r_reg, self.STATES[1] = true));
+static_assert(ReadableItems<BF_TEST_MEMBER_T(volatile rw_reg, LINES)>);
+static_assert(WritableItems<BF_TEST_MEMBER_T(volatile rw_reg, LINES)>);
+static_assert(ReadableField<BF_TEST_MEMBER_T(volatile r_reg, TENMS)>);
+static_assert(not WritableField<BF_TEST_MEMBER_T(volatile r_reg, TENMS)>);
+static_assert(ReadableItems<BF_TEST_MEMBER_T(volatile r_reg, STATES)>);
+static_assert(not WritableItems<BF_TEST_MEMBER_T(volatile r_reg, STATES)>);
 static_assert(not BF_TEST_VALID(volatile r_reg, self = 1U));
-static_assert(BF_TEST_VALID(volatile w_reg, self.DATA = 1U));
-static_assert(not BF_TEST_VALID(volatile w_reg, static_cast<std::uint32_t>(self.DATA)));
-static_assert(BF_TEST_VALID(volatile w_reg, self.SET[1] = true));
-static_assert(not BF_TEST_VALID(volatile w_reg, static_cast<bool>(self.SET[1])));
+static_assert(WritableField<BF_TEST_MEMBER_T(volatile w_reg, DATA)>);
+static_assert(not ReadableField<BF_TEST_MEMBER_T(volatile w_reg, DATA)>);
+static_assert(WritableItems<BF_TEST_MEMBER_T(volatile w_reg, SET)>);
+static_assert(not ReadableItems<BF_TEST_MEMBER_T(volatile w_reg, SET)>);
 static_assert(not BF_TEST_VALID(volatile w_reg, self.SET[1] = self.SET[2]));
 // bit fields of volatile registers can't be copied out either
 static_assert(not BF_TEST_VALID(volatile rw_reg,
                                 std::remove_cvref_t<decltype(self.ENABLE)>{self.ENABLE}));
+
+static_assert(not BF_TEST_VALID(volatile w_reg, self = std::declval<const w_reg&>()));
 
 const suite<"mmreg"> mmreg = []
 {

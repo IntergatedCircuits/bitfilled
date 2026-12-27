@@ -42,16 +42,13 @@ static_assert(
         return copy == 0x12345678;
     }());
 #ifndef _MSC_VER
-static_assert(bitfilled_test::stateless_field<
-              decltype(packed_integer_with_bfs<std::endian::big, 4>::halfword)>);
-template <typename T, std::size_t FIRST_BIT, std::size_t LAST_BIT>
-concept valid_packed24_field = requires {
-    typename bitfield<T, packed_integer<std::endian::big, 3>::bf_ops, FIRST_BIT, LAST_BIT>;
-};
+static_assert(StatelessField<decltype(packed_integer_with_bfs<std::endian::big, 4>::halfword)>);
+using packed24_ops = packed_integer<std::endian::big, 3>::bf_ops;
+using bitfilled_test::definable_field;
 // the bit range is limited by the stored bytes, even if the integral type is wider
-static_assert(valid_packed24_field<unsigned, 0, 23>);
-static_assert(not valid_packed24_field<unsigned, 0, 24>);
-static_assert(not valid_packed24_field<unsigned, 24, 31>);
+static_assert(definable_field<unsigned, packed24_ops, 0, 23>());
+static_assert(not definable_field<unsigned, packed24_ops, 0, 24>());
+static_assert(not definable_field<unsigned, packed24_ops, 24, 31>());
 #endif
 
 const suite<"integer"> integer = []

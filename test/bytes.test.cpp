@@ -139,23 +139,33 @@ static_assert(bitfilled_test::passive_owner<sets<std::endian::little>>);
 static_assert(bitfilled_test::passive_owner<sets<std::endian::big>>);
 
 #ifndef _MSC_VER
-static_assert(bitfilled_test::stateless_field<decltype(ipv4_header::fragment_offset)>);
-static_assert(bitfilled_test::stateless_field<decltype(tcp_header::flags)>);
+static_assert(StatelessField<decltype(ipv4_header::fragment_offset)>);
+static_assert(StatelessField<decltype(tcp_header::flags)>);
 
-template <typename T, std::size_t FIRST_BIT, std::size_t LAST_BIT>
-concept valid_bytes3_field =
-    requires { typename bitfield<T, bytes<3, std::endian::big>::bf_ops, FIRST_BIT, LAST_BIT>; };
-static_assert(valid_bytes3_field<unsigned, 0, 23>);
-static_assert(not valid_bytes3_field<unsigned, 0, 24>);
-static_assert(not valid_bytes3_field<std::uint8_t, 4, 12>);
+using bytes3_ops = bytes<3, std::endian::big>::bf_ops;
+using bitfilled_test::definable_field;
+using bitfilled_test::definable_items;
+static_assert(definable_field<unsigned, bytes3_ops, 0, 23>());
+static_assert(not definable_field<unsigned, bytes3_ops, 0, 24>());
+static_assert(not definable_field<std::uint8_t, bytes3_ops, 4, 12>());
+static_assert(not definable_field<unsigned, bytes3_ops, 9, 8>(), "reversed range");
+
+constexpr auto size_max = std::numeric_limits<std::size_t>::max();
+static_assert(definable_items<std::uint8_t, bytes3_ops, 6, 4, 0>(), "fits exactly");
+static_assert(not definable_items<std::uint8_t, bytes3_ops, 6, 4, 1>(), "exceeds storage by 1 bit");
+static_assert(not definable_items<std::uint8_t, bytes3_ops, 0, 4, 0>(), "zero sized items");
+static_assert(not definable_items<std::uint8_t, bytes3_ops, 4, 0, 0>(), "no items");
+// 3 * (max / 3 + 1) wraps around to 2 in std::size_t
+static_assert(not definable_items<std::uint8_t, bytes3_ops, 3, size_max / 3 + 1, 0>(),
+              "item size * count wraps around");
 
 // const correctness: read-only access through a const owner
-static_assert(BF_TEST_VALID(ipv4_header, self.ttl = 1));
-static_assert(not BF_TEST_VALID(const ipv4_header, self.ttl = 1));
-static_assert(BF_TEST_VALID(const ipv4_header, static_cast<std::uint8_t>(self.ttl)));
-static_assert(BF_TEST_VALID(tcp_header, self.flags[0] = true));
-static_assert(not BF_TEST_VALID(const tcp_header, self.flags[0] = true));
-static_assert(BF_TEST_VALID(const tcp_header, static_cast<bool>(self.flags[0])));
+static_assert(WritableField<BF_TEST_MEMBER_T(ipv4_header, ttl)>);
+static_assert(not WritableField<BF_TEST_MEMBER_T(const ipv4_header, ttl)>);
+static_assert(ReadableField<BF_TEST_MEMBER_T(const ipv4_header, ttl)>);
+static_assert(WritableItems<BF_TEST_MEMBER_T(tcp_header, flags)>);
+static_assert(not WritableItems<BF_TEST_MEMBER_T(const tcp_header, flags)>);
+static_assert(ReadableItems<BF_TEST_MEMBER_T(const tcp_header, flags)>);
 #endif
 
 /// Bit-by-bit reference model of the bit numbering conventions.
@@ -362,6 +372,15 @@ void check_span_fields()
 }
 
 // span fields are usable in constant expressions
+// a reversed run-time range is rejected without accessing the data
+static_assert(not get_bits<std::endian::big>(std::array<std::uint8_t, 2>{0x5a, 0xbc}, 9, 8));
+static_assert(
+    []
+    {
+        std::array<std::uint8_t, 2> data{0x5a, 0xbc};
+        const bool written = set_bits<std::endian::little>(data, 9, 8, 1U);
+        return not written and (data == std::array<std::uint8_t, 2>{0x5a, 0xbc});
+    }());
 static_assert(get_bits<std::endian::big, std::uint16_t>(std::array<std::uint8_t, 2>{0x5a, 0xbc}, 3,
                                                         15)
                   .value() == 0x1abc);

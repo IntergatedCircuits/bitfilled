@@ -43,6 +43,7 @@ struct aggregate32 : public host_integer<std::uint32_t>
     BF_BITS(std::uint32_t, 0, 31) all;
     BF_BITS(std::int8_t, 24, 31) top;
     BF_BITSET(bool, 1, 16, 8) flags BF_BITSET_POSTFIX;
+    BF_BITSET(std::uint8_t, 4, 2) low_nibbles BF_BITSET_POSTFIX; // default offset: 0
 };
 
 // bit fields without an owner
@@ -76,52 +77,61 @@ static_assert(
 #ifndef _MSC_VER
 static_assert(std::is_aggregate_v<aggregate32>);
 // each bit field is a stateless descriptor, that can't be detached from its owner
-static_assert(bitfilled_test::stateless_field<decltype(eightbits::boolean)>);
-static_assert(bitfilled_test::stateless_field<decltype(eightbits::enumerated)>);
-static_assert(bitfilled_test::stateless_field<decltype(eightbits::integer)>);
-static_assert(bitfilled_test::stateless_field<decltype(eightbits::overlapping)>);
-static_assert(bitfilled_test::stateless_field<decltype(eightbits::signs)>);
-static_assert(bitfilled_test::stateless_field<decltype(aggregate32::all)>);
-static_assert(bitfilled_test::stateless_field<decltype(aggregate32::flags)>);
-static_assert(bitfilled_test::stateless_field<decltype(ownerless::nibble)>);
+static_assert(StatelessField<decltype(eightbits::boolean)>);
+static_assert(StatelessField<decltype(eightbits::enumerated)>);
+static_assert(StatelessField<decltype(eightbits::integer)>);
+static_assert(StatelessField<decltype(eightbits::overlapping)>);
+static_assert(StatelessField<decltype(eightbits::signs)>);
+static_assert(StatelessField<decltype(aggregate32::all)>);
+static_assert(StatelessField<decltype(aggregate32::flags)>);
+static_assert(StatelessField<decltype(ownerless::nibble)>);
 // without an owner, the containing type can't be copy constructed
 static_assert(not std::is_copy_constructible_v<ownerless>);
-static_assert(BF_TEST_VALID(ownerless, self.nibble = 1U));
+static_assert(WritableField<BF_TEST_MEMBER_T(ownerless, nibble)>);
 
 // bit field values are only accessible as values
-static_assert(BF_TEST_VALID(eightbits, static_cast<int>(self.integer)));
+static_assert(ReadableField<BF_TEST_MEMBER_T(eightbits, integer)>);
 static_assert(BF_TEST_VALID(eightbits, self.integer = self.integer));
-static_assert(BF_TEST_VALID(const eightbits, static_cast<int>(self.integer)));
-static_assert(not BF_TEST_VALID(const eightbits, self.integer = 1));
+static_assert(ReadableField<BF_TEST_MEMBER_T(const eightbits, integer)>);
+static_assert(not WritableField<BF_TEST_MEMBER_T(const eightbits, integer)>);
 static_assert(not BF_TEST_VALID(eightbits,
                                 self.integer = std::move(std::declval<eightbits&>().integer)));
 static_assert(not BF_TEST_VALID(eightbits,
                                 std::remove_cvref_t<decltype(self.integer)>{self.integer}));
 static_assert(not BF_TEST_VALID(const eightbits,
                                 std::remove_cvref_t<decltype(self.integer)>{self.integer}));
-static_assert(BF_TEST_VALID(eightbits, self.signs[1] = 1));
+static_assert(WritableItems<BF_TEST_MEMBER_T(eightbits, signs)>);
 static_assert(BF_TEST_VALID(eightbits, self.signs = self.signs));
-static_assert(not BF_TEST_VALID(const eightbits, self.signs[1] = 1));
+static_assert(not WritableItems<BF_TEST_MEMBER_T(const eightbits, signs)>);
 static_assert(not BF_TEST_VALID(eightbits, std::remove_cvref_t<decltype(self.signs)>{self.signs}));
 
 // invalid bit field definitions are rejected
-template <typename T, std::size_t FIRST_BIT, std::size_t LAST_BIT>
-concept valid_bitfield8 =
-    requires { typename bitfield<T, host_integer<std::uint8_t>::bf_ops, FIRST_BIT, LAST_BIT>; };
-template <typename T, std::size_t SIZE, std::size_t COUNT, std::size_t OFFSET>
-concept valid_bitfieldset8 =
-    requires { typename bitfieldset<T, host_integer<std::uint8_t>::bf_ops, SIZE, COUNT, OFFSET>; };
-static_assert(valid_bitfield8<std::int8_t, 0, 7>);
-static_assert(valid_bitfield8<enumeration, 6, 7>);
-static_assert(not valid_bitfield8<int, 4, 8>, "exceeds storage");
-static_assert(not valid_bitfield8<bool, 0, 1>, "exceeds value type");
-static_assert(not valid_bitfield8<std::int8_t, 3, 2>, "reversed range");
-static_assert(not valid_bitfield8<float, 0, 1>, "not integral");
-static_assert(not valid_bitfield8<const int, 0, 1>, "cv-qualified");
-static_assert(valid_bitfieldset8<bool, 1, 8, 0>);
-static_assert(not valid_bitfieldset8<bool, 1, 8, 1>, "exceeds storage");
-static_assert(not valid_bitfieldset8<bool, 2, 2, 0>, "exceeds value type");
-static_assert(not valid_bitfieldset8<int, 1, 0, 0>, "empty");
+constexpr auto size_max = std::numeric_limits<std::size_t>::max();
+using ops8 = host_integer<std::uint8_t>::bf_ops;
+using bitfilled_test::definable_field;
+using bitfilled_test::definable_items;
+static_assert(definable_field<std::int8_t, ops8, 0, 7>());
+static_assert(definable_field<enumeration, ops8, 6, 7>());
+static_assert(not definable_field<int, ops8, 4, 8>(), "exceeds storage");
+static_assert(not definable_field<bool, ops8, 0, 1>(), "exceeds value type");
+static_assert(not definable_field<std::int8_t, ops8, 3, 2>(), "reversed range");
+static_assert(not definable_field<float, ops8, 0, 1>(), "not integral");
+static_assert(not definable_field<const int, ops8, 0, 1>(), "cv-qualified");
+static_assert(definable_items<bool, ops8, 1, 8, 0>());
+static_assert(not definable_items<bool, ops8, 1, 8, 1>(), "exceeds storage");
+static_assert(not definable_items<bool, ops8, 2, 2, 0>(), "exceeds value type");
+static_assert(not definable_items<int, ops8, 1, 0, 0>(), "no items");
+static_assert(not definable_items<int, ops8, 0, 4, 0>(), "zero sized items");
+static_assert(not definable_items<int, ops8, 0, 0, 0>(), "zero sized, no items");
+static_assert(definable_items<std::uint8_t, ops8, 3, 2, 2>(), "fits exactly");
+static_assert(not definable_items<std::uint8_t, ops8, 3, 2, 3>(), "exceeds storage by 1 bit");
+static_assert(not definable_items<bool, ops8, 1, 1, 8>(), "offset beyond storage");
+static_assert(not definable_items<bool, ops8, 1, 1, size_max>(), "offset + size wraps around");
+// 3 * (max / 3 + 1) wraps around to 2 in std::size_t
+static_assert(not definable_items<std::uint8_t, ops8, 3, (size_max / 3) + 1, 0>(),
+              "item size * count wraps around");
+static_assert(not definable_items<std::uint8_t, ops8, 2, (size_max / 2) + 2, 0>(),
+              "item size * count wraps around");
 #endif
 
 const suite<"variable_bits"> variable_bits = []
@@ -255,6 +265,11 @@ const suite<"variable_bits"> variable_bits = []
         expect(that % var == 0xdeadbeef);
         expect(that % value_of(var.all) == 0xdeadbeef);
         expect(that % value_of(var.top) == static_cast<std::int8_t>(0xde));
+        expect(that % value_of(var.low_nibbles[0]) == 0xf);
+        expect(that % value_of(var.low_nibbles[1]) == 0xe);
+        var.low_nibbles[1] = 0x5;
+        expect(that % var == 0xdeadbe5f);
+        var.all = 0xdeadbeef;
         var.top = -1;
         expect(that % var == 0xffadbeef);
 
