@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
+#include "bitfilled/access.hpp"
 #include "bitfilled/base_ops.hpp"
+#include "bitfilled/macros.hpp"
+#include <type_traits>
 
 namespace bitfilled
 {
@@ -31,11 +36,16 @@ struct bitband
         template <typename Tptr>
         static auto& bitmemory(Tptr& ptr, std::size_t bit_index)
         {
-            auto address = BITBAND_BASE_ADDRESS                      // remapped base
-                           | (((std::uintptr_t)&ptr & 0xfffff) << 5) // word offset
-                           | (bit_index << 2);                       // bit offset
-            return *((std::add_pointer_t<std::remove_reference_t<copy_cv_t<Tptr&, std::uint32_t>>>)
-                         address);
+            // the alias word of each bit only exists as an address
+            // NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast,performance-no-int-to-ptr)
+            const auto address =
+                BITBAND_BASE_ADDRESS                                        // remapped base
+                | ((reinterpret_cast<std::uintptr_t>(&ptr) & 0xfffff) << 5) // word offset
+                | (bit_index << 2);                                         // bit offset
+            return *reinterpret_cast<
+                std::add_pointer_t<std::remove_reference_t<copy_cv_t<Tptr&, std::uint32_t>>>>(
+                address);
+            // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast,performance-no-int-to-ptr)
         }
 
       public:

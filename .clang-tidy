@@ -17,13 +17,13 @@ Checks: >
   -cppcoreguidelines-pro-bounds-constant-array-index,
   -cppcoreguidelines-pro-bounds-array-to-pointer-decay,
   clang-analyzer-*,
+  google-runtime-int,
   hicpp-*,
   -hicpp-explicit-conversions,
   -hicpp-signed-bitwise,
   portability-*,
   -portability-avoid-pragma-once,
   misc-*,
-  -misc-include-cleaner,
   -misc-non-private-member-variables-in-classes,
   -misc-unconventional-assign-operator
 

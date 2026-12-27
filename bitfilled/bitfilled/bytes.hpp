@@ -5,11 +5,16 @@
 #include <array>
 #include <bit>
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <span>
 #include <utility>
 #include "bitfilled/base_ops.hpp"
+#include "bitfilled/bits.hpp" // IWYU pragma: keep (the field types of the macros)
+#include "bitfilled/macros.hpp"
+#include "bitfilled/size.hpp"
 #include <type_traits>
 
 namespace bitfilled

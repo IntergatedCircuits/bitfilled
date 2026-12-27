@@ -62,13 +62,13 @@ static_assert(
     []
     {
         const eightbits original{0xa5};
-        const eightbits copy{original}; // NOLINT(performance-unnecessary-copy-initialization)
+        const eightbits copy{original};
         return copy == 0xa5;
     }());
 static_assert(
     []
     {
-        aggregate32 value{};
+        const aggregate32 value{};
         const aggregate32 copy = value;
         return copy == 0;
     }());
@@ -180,7 +180,8 @@ const suite<"variable_bits"> variable_bits = []
 
     "variable assignment"_test = []
     {
-        eightbits var, var2;
+        eightbits var;
+        eightbits var2;
         std::uint8_t raw{25};
 
         var2 = var = raw;
@@ -200,7 +201,7 @@ const suite<"variable_bits"> variable_bits = []
     {
         eightbits var;
         std::uint8_t& raw = var;
-        expect((std::uintptr_t)&raw == (std::uintptr_t)&var);
+        expect(reinterpret_cast<std::uintptr_t>(&raw) == reinterpret_cast<std::uintptr_t>(&var));
 
         raw = 0xaa;
         expect(that % var == 0xaa);
@@ -211,7 +212,8 @@ const suite<"variable_bits"> variable_bits = []
 
     "variable field assignment"_test = []
     {
-        eightbits var1, var2;
+        eightbits var1;
+        eightbits var2;
 
 #if BITFILLED_ASSIGN_RETURNS_REF
         var2.integer = var1.integer = 1;
@@ -232,7 +234,8 @@ const suite<"variable_bits"> variable_bits = []
 #ifndef _MSC_VER
     "variable set assignment"_test = []
     {
-        eightbits var1{0}, var2{0xff};
+        eightbits var1{0};
+        eightbits var2{0xff};
 
         var2.signs[0] = -2;
         var2.signs[1] = -2;
@@ -261,7 +264,8 @@ const suite<"variable_bits"> variable_bits = []
 #ifndef _MSC_VER
     "aggregate bool set copy"_test = []
     {
-        aggregate32 var1{}, var2{};
+        aggregate32 var1{};
+        aggregate32 var2{};
         var2.flags[3] = true;
         var2.flags[15] = true;
         var1.flags = var2.flags;

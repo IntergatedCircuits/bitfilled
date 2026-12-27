@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 #pragma once
 
+#include <concepts>
+#include <cstddef>
+#include "bitfilled/access.hpp"
 #include "bitfilled/base_ops.hpp"
+#include <type_traits>
 
 namespace bitfilled
 {
@@ -17,7 +21,7 @@ struct regbitfield_reference : public T::props_type
 {
   private:
     friend T;
-    using value_type = typename T::value_type;
+    using value_type = T::value_type;
     using ref_type = std::conditional_t<IsVolatile, std::add_volatile_t<typename T::props_type>,
                                         typename T::props_type>;
     ref_type& ref_;
@@ -108,7 +112,7 @@ struct regbitfield
     static constexpr enum access access_rights = effective_access<ACCESS, TOps>;
 
     // only the owner class may copy the descriptor, as part of copying itself
-    friend typename detail::owner_of<TOps>::type;
+    friend detail::owner_of<TOps>::type;
     explicit constexpr regbitfield(const regbitfield&) = default;
 
   public:
@@ -147,30 +151,30 @@ struct regbitfield
     operator=(T other)
         requires(is_writeable<access_rights>)
     {
-        TOps::set_field((props_type&)*this, other);
+        TOps::set_field(detail::descriptor_cast<props_type>(*this), other);
         return BITFILLED_ASSIGN_RETURN_EXPR(
-            (regbitfield_reference<regbitfield>{(props_type&)*this}));
+            (regbitfield_reference<regbitfield>{detail::descriptor_cast<props_type>(*this)}));
     }
     // clang-format off
     BITFILLED_ASSIGN_RETURN_DECL(auto)
     operator=(T other) volatile
         requires(is_writeable<access_rights>)
     {
-        TOps::set_field((volatile props_type&)*this, other);
+        TOps::set_field(detail::descriptor_cast<props_type>(*this), other);
         return BITFILLED_ASSIGN_RETURN_EXPR(
-            (regbitfield_reference<regbitfield, true>{(volatile props_type&)*this}));
+            (regbitfield_reference<regbitfield, true>{detail::descriptor_cast<props_type>(*this)}));
     }
     // clang-format on
     operator T() const
         requires(is_readable<access_rights>)
     {
-        return TOps::template get_field<T>((const props_type&)*this);
+        return TOps::template get_field<T>(detail::descriptor_cast<props_type>(*this));
     }
     // clang-format off
     operator T() const volatile
         requires(is_readable<access_rights>)
     {
-        return TOps::template get_field<T>((const volatile props_type&)*this);
+        return TOps::template get_field<T>(detail::descriptor_cast<props_type>(*this));
     }
     // clang-format on
 
@@ -182,9 +186,9 @@ struct regbitfield
         requires(is_readwrite<access_rights>)
     {
         auto value = static_cast<T>(other);
-        TOps::set_field((props_type&)*this, value);
+        TOps::set_field(detail::descriptor_cast<props_type>(*this), value);
         return BITFILLED_ASSIGN_RETURN_EXPR(
-            (regbitfield_reference<regbitfield>{(props_type&)*this}));
+            (regbitfield_reference<regbitfield>{detail::descriptor_cast<props_type>(*this)}));
     }
     // clang-format off
     BITFILLED_ASSIGN_RETURN_DECL(auto)
@@ -192,9 +196,9 @@ struct regbitfield
         requires(is_readwrite<access_rights>)
     {
         auto value = static_cast<T>(other);
-        TOps::set_field((volatile props_type&)*this, value);
+        TOps::set_field(detail::descriptor_cast<props_type>(*this), value);
         return BITFILLED_ASSIGN_RETURN_EXPR(
-            (regbitfield_reference<regbitfield, true>{(volatile props_type&)*this}));
+            (regbitfield_reference<regbitfield, true>{detail::descriptor_cast<props_type>(*this)}));
     }
     // clang-format on
 };
@@ -218,7 +222,7 @@ struct regbitfieldset
     static constexpr enum access access_rights = effective_access<ACCESS, TOps>;
 
     // only the owner class may copy the descriptor, as part of copying itself
-    friend typename detail::owner_of<TOps>::type;
+    friend detail::owner_of<TOps>::type;
     explicit constexpr regbitfieldset(const regbitfieldset&) = default;
 
   public:
@@ -268,16 +272,16 @@ struct regbitfieldset
         {
             using whole_type =
                 regbitfield<typename TOps::int_type, TOps, ACCESS, OFFSET, OFFSET + total_bits - 1>;
-            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-            reinterpret_cast<whole_type&>(*this) = reinterpret_cast<const whole_type&>(other);
-            return BITFILLED_ASSIGN_RETURN_EXPR(reinterpret_cast<whole_type&>(*this));
+            detail::descriptor_cast<whole_type>(*this) = detail::descriptor_cast<whole_type>(other);
+            return BITFILLED_ASSIGN_RETURN_EXPR(detail::descriptor_cast<whole_type>(*this));
         }
         else
         {
             for (std::size_t i = 0; i < ITEM_COUNT; ++i)
             {
-                TOps::set_item((props_type&)*this, i,
-                               TOps::template get_item<T>((const props_type&)other, i));
+                TOps::set_item(
+                    detail::descriptor_cast<props_type>(*this), i,
+                    TOps::template get_item<T>(detail::descriptor_cast<props_type>(other), i));
             }
             return BITFILLED_ASSIGN_RETURN_EXPR(*this);
         }
@@ -291,17 +295,16 @@ struct regbitfieldset
         {
             using whole_type =
                 regbitfield<typename TOps::int_type, TOps, ACCESS, OFFSET, OFFSET + total_bits - 1>;
-            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-            reinterpret_cast<volatile whole_type&>(*this) =
-                reinterpret_cast<const whole_type&>(other);
-            return BITFILLED_ASSIGN_RETURN_EXPR(reinterpret_cast<volatile whole_type&>(*this));
+            detail::descriptor_cast<whole_type>(*this) = detail::descriptor_cast<whole_type>(other);
+            return BITFILLED_ASSIGN_RETURN_EXPR(detail::descriptor_cast<whole_type>(*this));
         }
         else
         {
             for (std::size_t i = 0; i < ITEM_COUNT; ++i)
             {
-                TOps::set_item((volatile props_type&)*this, i,
-                               TOps::template get_item<T>((const props_type&)other, i));
+                TOps::set_item(
+                    detail::descriptor_cast<props_type>(*this), i,
+                    TOps::template get_item<T>(detail::descriptor_cast<props_type>(other), i));
             }
             return BITFILLED_ASSIGN_RETURN_EXPR(*this);
         }
@@ -310,25 +313,27 @@ struct regbitfieldset
     auto operator[](std::size_t pos) const
         requires(is_readable<access_rights>)
     {
-        return TOps::template get_item<T>((const props_type&)*this, pos);
+        return TOps::template get_item<T>(detail::descriptor_cast<props_type>(*this), pos);
     }
     // clang-format off
     auto operator[](std::size_t pos) const volatile
         requires(is_readable<access_rights>)
     {
-        return TOps::template get_item<T>((const volatile props_type&)*this, pos);
+        return TOps::template get_item<T>(detail::descriptor_cast<props_type>(*this), pos);
     }
     // clang-format on
     auto operator[](std::size_t pos)
         requires(is_writeable<access_rights>)
     {
-        return regbitfield_reference<regbitfieldset>{(props_type&)*this, pos};
+        return regbitfield_reference<regbitfieldset>{detail::descriptor_cast<props_type>(*this),
+                                                     pos};
     }
     // clang-format off
     auto operator[](std::size_t pos) volatile
         requires(is_writeable<access_rights>)
     {
-        return regbitfield_reference<regbitfieldset, true>{(volatile props_type&)*this, pos};
+        return regbitfield_reference<regbitfieldset, true>{
+            detail::descriptor_cast<props_type>(*this), pos};
     }
     // clang-format on
 

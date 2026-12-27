@@ -77,7 +77,7 @@ static_assert(
     []
     {
         const rw_reg original{0x10003};
-        const rw_reg copy{original}; // NOLINT(performance-unnecessary-copy-initialization)
+        const rw_reg copy{original};
         return copy == 0x10003;
     }());
 // read-only and write-only registers can't be copied (regardless of their fields)
@@ -152,7 +152,7 @@ const suite<"mmreg"> mmreg = []
 
         values[static_cast<unsigned>(access::r)] = 3 << mmr<access::rw>::integer_t::offset();
 
-        int integer = ro.integer;
+        const int integer = ro.integer;
         expect(ro.integer == 3);
         expect(integer == 3);
         wo.integer = integer;
@@ -171,19 +171,23 @@ const suite<"mmreg"> mmreg = []
 
     "mmregs reference"_test = []
     {
-        std::uint8_t v[static_cast<unsigned>(access::rw) + 1]{};
+        std::uint8_t storage[static_cast<unsigned>(access::rw) + 1]{};
         volatile mmr<access::rw> rw1;
         auto& rw2 =
-            reinterpret_cast<volatile mmr<access::rw>&>(v[static_cast<unsigned>(access::rw)]);
-        auto& ro = reinterpret_cast<volatile mmr<access::r>&>(v[static_cast<unsigned>(access::r)]);
-        auto& wo = reinterpret_cast<volatile mmr<access::w>&>(v[static_cast<unsigned>(access::w)]);
+            reinterpret_cast<volatile mmr<access::rw>&>(storage[static_cast<unsigned>(access::rw)]);
+        auto& ro =
+            reinterpret_cast<volatile mmr<access::r>&>(storage[static_cast<unsigned>(access::r)]);
+        auto& wo =
+            reinterpret_cast<volatile mmr<access::w>&>(storage[static_cast<unsigned>(access::w)]);
         volatile std::uint8_t& raw_rw1 = rw1;
         volatile std::uint8_t& raw_rw2 = rw2;
         const volatile std::uint8_t& raw_ro = ro;
 
-        expect((std::uintptr_t)&raw_rw1 == (std::uintptr_t)&rw1);
-        expect((std::uintptr_t)&raw_rw2 == (std::uintptr_t)&rw2);
-        expect((std::uintptr_t)&raw_ro == (std::uintptr_t)&ro);
+        expect(reinterpret_cast<std::uintptr_t>(&raw_rw1) ==
+               reinterpret_cast<std::uintptr_t>(&rw1));
+        expect(reinterpret_cast<std::uintptr_t>(&raw_rw2) ==
+               reinterpret_cast<std::uintptr_t>(&rw2));
+        expect(reinterpret_cast<std::uintptr_t>(&raw_ro) == reinterpret_cast<std::uintptr_t>(&ro));
         raw_rw1 = 0xaa;
         expect(rw1 == 0xaa);
         wo = 0xaa;

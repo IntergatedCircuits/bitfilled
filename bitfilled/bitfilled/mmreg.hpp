@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include "bitfilled/access.hpp"
-#include "bitfilled/integer.hpp"
+#include "bitfilled/base_ops.hpp"
+#include "bitfilled/bits.hpp" // IWYU pragma: keep (the field types of the macros)
+#include "bitfilled/macros.hpp"
+#include "bitfilled/size.hpp"
 
 namespace bitfilled
 {
@@ -72,7 +77,7 @@ struct mmreg : public detail::accesscondition<ACCESS, detail::mmr_r<T>, detail::
 {
     using superclass = mmreg;
     using value_type = T;
-    using bf_ops = typename TOps::template bitfield_ops<mmreg, ACCESS>;
+    using bf_ops = TOps::template bitfield_ops<mmreg, ACCESS>;
 
   private:
     using base_type = detail::accesscondition<ACCESS, detail::mmr_r<T>, detail::mmr_w<T>,

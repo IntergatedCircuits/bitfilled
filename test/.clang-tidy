@@ -1,0 +1,28 @@
+# Relaxed checks for the tests, on top of the library's configuration (../.clang-tidy).
+# main.cpp checks the library headers, it uses ../.clang-tidy explicitly (see CMakeLists.txt).
+InheritParentConfig: true
+Checks: >
+  -cppcoreguidelines-pro-type-reinterpret-cast,
+  -performance-no-int-to-ptr,
+  -cppcoreguidelines-avoid-c-arrays,
+  -hicpp-avoid-c-arrays,
+  -modernize-avoid-c-arrays,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
+  -performance-unnecessary-copy-initialization,
+  -readability-static-accessed-through-instance,
+  -cppcoreguidelines-use-enum-class,
+  -performance-enum-size,
+  -misc-use-internal-linkage,
+  -bugprone-throwing-static-initialization
+# Why:
+# - reinterpret-cast, no-int-to-ptr, c-arrays, unchecked-container-access:
+#   tests reinterpret plain storage (arrays) as registers, and emulate fixed addresses
+#   (bit field set indexing is also reported as unchecked container access)
+# - unnecessary-copy-initialization: copies are made to check that copying works
+# - static-accessed-through-instance: tests use the API as users write it (`reg.field.offset()`)
+# - use-enum-class, enum-size: unscoped enumerations of any size are valid field value types
+# - use-internal-linkage: test types are declared at file scope for readability
+# - throwing-static-initialization: boost.ut suites are static objects by design
+
+# only report the tests' own code, the library headers are checked through main.cpp
+HeaderFilterRegex: '.*/test/.*'

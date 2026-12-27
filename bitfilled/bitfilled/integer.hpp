@@ -5,9 +5,13 @@
 #include <array>
 #include <bit>
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include "bitfilled/base_ops.hpp"
+#include "bitfilled/bits.hpp" // IWYU pragma: keep (the field types of the macros)
 #include "bitfilled/bytes.hpp"
+#include "bitfilled/macros.hpp"
+#include "bitfilled/size.hpp"
 
 namespace bitfilled
 {
@@ -87,7 +91,8 @@ struct integer_storage : public std::array<sized_unsigned_t<1>, SIZE>
 #pragma GCC diagnostic ignored "-Wstringop-overflow"
 #pragma GCC diagnostic ignored "-Warray-bounds"
 #endif
-        constexpr long size_diff = (long)SIZE - (long)sizeof(T);
+        constexpr auto size_diff =
+            static_cast<std::ptrdiff_t>(SIZE) - static_cast<std::ptrdiff_t>(sizeof(T));
         constexpr auto min_size = std::min(sizeof(T), SIZE);
         if (endianness == std::endian::little)
         {
@@ -188,7 +193,7 @@ struct host_integer
 {
     using superclass = host_integer;
     using value_type = T;
-    using bf_ops = typename TOps::template bitfield_ops<host_integer>;
+    using bf_ops = TOps::template bitfield_ops<host_integer>;
 
     constexpr host_integer() = default;
     constexpr host_integer(T v) : raw_(v) {}

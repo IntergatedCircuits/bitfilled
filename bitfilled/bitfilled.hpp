@@ -1,5 +1,8 @@
+// IWYU pragma: begin_exports
 #include "bitfilled/bitband_ops.hpp"
 #include "bitfilled/bits.hpp"
 #include "bitfilled/bytes.hpp"
+#include "bitfilled/integer.hpp"
 #include "bitfilled/macros.hpp"
 #include "bitfilled/mmreg.hpp"
+// IWYU pragma: end_exports

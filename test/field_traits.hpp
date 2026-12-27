@@ -33,7 +33,7 @@ constexpr auto value_of(const F& field)
 {
     if constexpr (requires { typename F::value_type; })
     {
-        return static_cast<typename F::value_type>(field);
+        return static_cast<F::value_type>(field);
     }
     else
     {

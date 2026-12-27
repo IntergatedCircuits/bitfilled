@@ -86,9 +86,11 @@ target_compile_options(${PROJECT_NAME}-test
 
 if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     find_program(CLANG_TIDY_EXE NAMES "clang-tidy" "clang-tidy-20")
+    # main.cpp checks the library headers, so it uses the library's configuration,
+    # not the relaxed one of the tests in this directory
     set_target_properties(${PROJECT_NAME}-build-test
         PROPERTIES
-            CXX_CLANG_TIDY "${CLANG_TIDY_EXE}"
+            CXX_CLANG_TIDY "${CLANG_TIDY_EXE};--config-file=${PROJECT_SOURCE_DIR}/.clang-tidy"
     )
     message(STATUS "Enabled clang-tidy for ${PROJECT_NAME}-test")
 endif()

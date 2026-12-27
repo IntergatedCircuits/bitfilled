@@ -2,10 +2,12 @@
 #pragma once
 
 #include <algorithm>
-#include <limits>
+#include <concepts>
+#include <cstddef>
 #include "bitfilled/access.hpp"
 #include "bitfilled/macros.hpp"
 #include "bitfilled/size.hpp"
+#include <type_traits>
 
 /// @brief  Runtime precondition check used by the library (e.g. bit field set index bounds).
 ///         Define it before including bitfilled to route failures to a custom handler,
@@ -53,7 +55,20 @@ struct copy_cv_reference
     using type = U4;
 };
 template <typename From, typename To>
-using copy_cv_t = typename copy_cv_reference<From, To>::type;
+using copy_cv_t = copy_cv_reference<From, To>::type;
+
+namespace detail
+{
+/// @brief  Views a bit field descriptor as another (empty) descriptor type at the same address,
+///         keeping its cv-qualifiers. Descriptors hold no data, they only use their address
+///         to access their owner, so the view is as valid as the original.
+template <typename TTo, typename TFrom>
+copy_cv_t<TFrom&, TTo> descriptor_cast(TFrom& from)
+{
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+    return reinterpret_cast<copy_cv_t<TFrom&, TTo>>(from);
+}
+} // namespace detail
 
 /// @brief  The number of bits a bit field value of type T can hold (1 for bool).
 template <typename T>
@@ -173,7 +188,7 @@ struct bitfield_props
     template <typename T>
     constexpr static T insert_field(T memory, T value)
     {
-        return (T)(memory & ~(mask<T>() << offset())) | position_field(value);
+        return static_cast<T>(memory & ~(mask<T>() << offset())) | position_field(value);
     }
     template <typename T>
     constexpr static T sign_extend(T v)

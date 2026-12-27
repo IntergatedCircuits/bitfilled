@@ -2,6 +2,7 @@
 #pragma once
 
 #include <array>
+#include <bit>
 #include "bitfilled/size.hpp"
 
 // https://en.cppreference.com/w/cpp/language/bit_field
@@ -61,7 +62,7 @@ constexpr inline std::endian endianness = []() constexpr
     return x == 1 ? std::endian::little : std::endian::big;
 }();
 #else
-const inline std::endian endianness = []()
+const inline std::endian endianness = []() noexcept
 {
     struct s
     {
@@ -76,7 +77,7 @@ const inline std::endian endianness = []()
 
 // an implementation either wraps overflows, or clamps them
 // (the overflow is intentional, so the related warnings are suppressed)
-#if defined(_MSC_VER)
+#ifdef _MSC_VER
 #pragma warning(push)
 #pragma warning(disable : 4463)
 #elif defined(__clang__)
@@ -91,7 +92,7 @@ constexpr inline bool overflow_wraps = []() constexpr
     } const val{2}; // NOLINT(clang-diagnostic-bitfield-constant-conversion)
     return val.a == -2;
 }();
-#if defined(_MSC_VER)
+#ifdef _MSC_VER
 #pragma warning(pop)
 #elif defined(__clang__)
 #pragma clang diagnostic pop

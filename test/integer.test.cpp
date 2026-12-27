@@ -107,7 +107,7 @@ const suite<"integer"> integer = []
         constexpr uint32_t u32_ = 0x12345678;
         constexpr packed_integer<TestType::endianness, 4> pus4{u32_};
         static_assert(pus4 == u32_);
-        constexpr auto i32_ = (int32_t)0x87654321;
+        constexpr auto i32_ = static_cast<int32_t>(0x87654321);
         constexpr packed_integer<TestType::endianness, 4, int32_t> ps4{i32_};
         static_assert(ps4 == i32_);
 #endif
