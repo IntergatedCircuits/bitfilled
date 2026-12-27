@@ -67,7 +67,7 @@ jobs:
       run: pip install -r tools/requirements-single-header.txt
 
     - name: Install cmsis-svd
-      # for the svd2mmregmap golden tests
+      # for the svd2mmregmap golden tests and the svd_regmap example (not built on MSVC)
       if: runner.os != 'Windows'
       run: pip install -r tools/requirements.txt
 

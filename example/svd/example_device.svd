@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A small device description for example/svd_regmap.cpp, whose register map is generated at
+     build time by tools/svd2mmregmap.py (see example/CMakeLists.txt). Real SVD files come with the
+     device vendors' CMSIS packs. -->
+<device schemaVersion="1.3" xmlns:xs="http://www.w3.org/2001/XMLSchema-instance" xs:noNamespaceSchemaLocation="CMSIS-SVD.xsd">
+  <name>EXAMPLE_DEVICE</name>
+  <version>1.0</version>
+  <description>bitfilled example device</description>
+  <cpu>
+    <name>CM4</name>
+    <revision>r0p1</revision>
+    <endian>little</endian>
+    <mpuPresent>false</mpuPresent>
+    <fpuPresent>false</fpuPresent>
+    <nvicPrioBits>4</nvicPrioBits>
+    <vendorSystickConfig>false</vendorSystickConfig>
+  </cpu>
+  <addressUnitBits>8</addressUnitBits>
+  <width>32</width>
+  <size>32</size>
+  <access>read-write</access>
+  <resetValue>0</resetValue>
+  <resetMask>0xFFFFFFFF</resetMask>
+  <peripherals>
+    <peripheral>
+      <name>GPIOA</name>
+      <description>General-purpose I/O</description>
+      <groupName>GPIO</groupName>
+      <baseAddress>0x40020000</baseAddress>
+      <addressBlock><offset>0</offset><size>0x400</size><usage>registers</usage></addressBlock>
+      <registers>
+        <register>
+          <name>MODER</name>
+          <description>port mode register</description>
+          <addressOffset>0x00</addressOffset>
+          <fields>
+            <field><name>MODER0</name><bitOffset>0</bitOffset><bitWidth>2</bitWidth></field>
+            <field><name>MODER1</name><bitOffset>2</bitOffset><bitWidth>2</bitWidth></field>
+            <field><name>MODER2</name><bitOffset>4</bitOffset><bitWidth>2</bitWidth></field>
+            <field><name>MODER3</name><bitOffset>6</bitOffset><bitWidth>2</bitWidth></field>
+            <field><name>MODER4</name><bitOffset>8</bitOffset><bitWidth>2</bitWidth></field>
+            <field><name>MODER5</name><bitOffset>10</bitOffset><bitWidth>2</bitWidth></field>
+            <field><name>MODER6</name><bitOffset>12</bitOffset><bitWidth>2</bitWidth></field>
+            <field><name>MODER7</name><bitOffset>14</bitOffset><bitWidth>2</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IDR</name>
+          <description>input data register</description>
+          <addressOffset>0x10</addressOffset>
+          <access>read-only</access>
+          <fields>
+            <field><name>IDR0</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>IDR1</name><bitOffset>1</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>IDR2</name><bitOffset>2</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>IDR3</name><bitOffset>3</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>IDR4</name><bitOffset>4</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>IDR5</name><bitOffset>5</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>IDR6</name><bitOffset>6</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>IDR7</name><bitOffset>7</bitOffset><bitWidth>1</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>BSRR</name>
+          <description>bit set/reset register</description>
+          <addressOffset>0x18</addressOffset>
+          <access>write-only</access>
+          <fields>
+            <field><name>BS0</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>BS1</name><bitOffset>1</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>BS2</name><bitOffset>2</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>BS3</name><bitOffset>3</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>BS4</name><bitOffset>4</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>BS5</name><bitOffset>5</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>BS6</name><bitOffset>6</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>BS7</name><bitOffset>7</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>BR0</name><bitOffset>16</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>BR1</name><bitOffset>17</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>BR2</name><bitOffset>18</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>BR3</name><bitOffset>19</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>BR4</name><bitOffset>20</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>BR5</name><bitOffset>21</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>BR6</name><bitOffset>22</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>BR7</name><bitOffset>23</bitOffset><bitWidth>1</bitWidth></field>
+          </fields>
+        </register>
+      </registers>
+    </peripheral>
+    <peripheral derivedFrom="GPIOA">
+      <name>GPIOB</name>
+      <baseAddress>0x40020400</baseAddress>
+    </peripheral>
+    <peripheral>
+      <name>USART1</name>
+      <description>Universal synchronous asynchronous receiver transmitter</description>
+      <groupName>USART</groupName>
+      <baseAddress>0x40011000</baseAddress>
+      <addressBlock><offset>0</offset><size>0x400</size><usage>registers</usage></addressBlock>
+      <registers>
+        <register>
+          <name>SR</name>
+          <description>status register</description>
+          <addressOffset>0x00</addressOffset>
+          <fields>
+            <field><name>ORE</name><description>overrun error</description><bitOffset>3</bitOffset><bitWidth>1</bitWidth><access>read-only</access></field>
+            <field><name>RXNE</name><description>read data register not empty</description><bitOffset>5</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>zeroToClear</modifiedWriteValues></field>
+            <field><name>TC</name><description>transmission complete</description><bitOffset>6</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>zeroToClear</modifiedWriteValues></field>
+            <field><name>TXE</name><description>transmit data register empty</description><bitOffset>7</bitOffset><bitWidth>1</bitWidth><access>read-only</access></field>
+          </fields>
+        </register>
+        <register>
+          <name>DR</name>
+          <description>data register</description>
+          <addressOffset>0x04</addressOffset>
+          <fields>
+            <field><name>DR</name><bitOffset>0</bitOffset><bitWidth>9</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>BRR</name>
+          <description>baud rate register</description>
+          <addressOffset>0x08</addressOffset>
+          <fields>
+            <field><name>DIV_Fraction</name><bitOffset>0</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>DIV_Mantissa</name><bitOffset>4</bitOffset><bitWidth>12</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>CR1</name>
+          <description>control register 1</description>
+          <addressOffset>0x0C</addressOffset>
+          <fields>
+            <field><name>RE</name><bitOffset>2</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>TE</name><bitOffset>3</bitOffset><bitWidth>1</bitWidth></field>
+            <field>
+              <name>PS</name><description>parity selection</description>
+              <bitOffset>9</bitOffset><bitWidth>1</bitWidth>
+              <enumeratedValues>
+                <enumeratedValue><name>Even</name><value>0</value></enumeratedValue>
+                <enumeratedValue><name>Odd</name><value>1</value></enumeratedValue>
+              </enumeratedValues>
+            </field>
+            <field>
+              <name>M</name><description>word length</description>
+              <bitOffset>12</bitOffset><bitWidth>1</bitWidth>
+              <enumeratedValues>
+                <enumeratedValue><name>Bits8</name><value>0</value></enumeratedValue>
+                <enumeratedValue><name>Bits9</name><value>1</value></enumeratedValue>
+              </enumeratedValues>
+            </field>
+            <field><name>UE</name><bitOffset>13</bitOffset><bitWidth>1</bitWidth></field>
+          </fields>
+        </register>
+      </registers>
+    </peripheral>
+  </peripherals>
+</device>
