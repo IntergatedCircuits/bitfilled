@@ -252,6 +252,12 @@ struct byte_codec
         const std::size_t first_byte = first_bit / byte_bits;
         const std::size_t last_byte = last_bit / byte_bits;
         const std::size_t count = 1 + last_byte - first_byte;
+// GCC false positive: it vectorizes the loops, without knowing that the range check of the
+// caller bounds count (https://gcc.gnu.org/bugzilla/show_bug.cgi?id=118557)
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wstringop-overflow"
+#endif
         if constexpr (LAYOUT == item_layout::byte_aligned)
         {
             for (std::size_t k = 0; k < count; ++k)
@@ -272,6 +278,9 @@ struct byte_codec
                                                  (scatter(value, k, shift) & byte_mask));
             }
         }
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
     }
 
     /// @brief  Read a WIDTH bits wide field, located at a run-time bit position.
