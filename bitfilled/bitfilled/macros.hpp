@@ -190,6 +190,23 @@
   public                                                                                           \
     ::bitfilled::detail::mmreg_or_ops<TYPE, bf_mmr_ops, ::bitfilled::access::__VA_ARGS__>
 
+/// @brief Macro to define a memory-mapped register type with bitfields, which has bits where
+/// writing triggers an action (SVD modifiedWriteValues), see @ref bitfilled::mmreg.
+/// A field write writes these bits with their no-effect value (ONE_TO bits as 0, ZERO_TO bits
+/// as 1), e.g. ZERO_TO bits of a write-only register are written as 1.
+/// The bit field operations are selected as for @ref BF_MMREG.
+/// @param TYPE The underlying type of the register (e.g., uint32_t).
+/// @param ACCESS The access type (e.g., rw, w).
+/// @param ... ONE_TO, ZERO_TO[, ZERO_FILL]:
+///        ONE_TO: bits where writing 1 triggers an action (oneToClear/oneToSet/oneToToggle).
+///        ZERO_TO: bits where writing 0 triggers an action (zeroToClear/zeroToSet/zeroToToggle).
+///        ZERO_FILL (optional): bits that field writes write as 0 instead of preserving them
+///        (read-only bits, reserved bits with reset value 0), e.g. to make a write-1-to-clear
+///        field write a single store, without reading the register.
+#define BF_MMREG_MODWRITE(TYPE, ACCESS, ...)                                                       \
+  public                                                                                           \
+    ::bitfilled::mmreg<TYPE, ::bitfilled::access::ACCESS, bf_mmr_ops, __VA_ARGS__>
+
 #define BF_MMREG_RESERVED(WIDTH, SIZE)                                                             \
   private:                                                                                         \
     const ::std::array<::bitfilled::sized_unsigned_t<WIDTH>, SIZE> BF_UNIQUE_NAME(_reserved_);     \

@@ -134,6 +134,79 @@ static_assert(not BF_TEST_VALID(volatile w_reg, self.SET[1] = self.SET[2]));
 static_assert(not BF_TEST_VALID(volatile rw_reg,
                                 std::remove_cvref_t<decltype(self.ENABLE)>{self.ENABLE}));
 
+// write-action masks (SVD modifiedWriteValues)
+struct one_to_reg : BF_MMREG_MODWRITE(std::uint32_t, rw, 0x0000'000F, 0)
+{
+    BF_COPY_SUPERCLASS(one_to_reg)
+    BF_MMREGBITS(bool, rw, 0) FLAG0; // oneToClear
+    BF_MMREGBITS(bool, rw, 1) FLAG1; // oneToClear
+    BF_MMREGBITS(std::uint8_t, rw, 8, 15) MODE;
+    BF_MMREGBITSET(bool, rw, 1, 8, 8) ITEM;
+};
+struct zero_to_reg : BF_MMREG_MODWRITE(std::uint32_t, rw, 0, 0x0000'000F)
+{
+    BF_COPY_SUPERCLASS(zero_to_reg)
+    BF_MMREGBITS(std::uint8_t, rw, 8, 15) MODE;
+};
+struct flags_only_reg : BF_MMREG_MODWRITE(std::uint32_t, rw, 0xFFFF'00FF, 0)
+{
+    BF_COPY_SUPERCLASS(flags_only_reg)
+    BF_MMREGBITS(std::uint8_t, rw, 8, 15) MODE;
+};
+// write-only register with zeroTo* bits
+struct zero_to_w_reg : BF_MMREG_MODWRITE(std::uint32_t, w, 0, 0x0000'000F)
+{
+    BF_COPY_SUPERCLASS(zero_to_w_reg)
+    BF_MMREGBITS(std::uint8_t, w, 8, 15) MODE;
+};
+// zero-fill bits (read-only or reserved) are written as 0 when the write doesn't read the register
+struct zero_fill_reg : BF_MMREG_MODWRITE(std::uint32_t, rw, 0x0000'000F, 0, 0xFFFF'0000)
+{
+    BF_COPY_SUPERCLASS(zero_fill_reg)
+    BF_MMREGBITS(bool, rw, 1) FLAG1; // oneToClear
+    BF_MMREGBITS(std::uint8_t, rw, 8, 15) MODE;
+    BF_MMREGBITS(std::uint8_t, r, 16, 23) STATUS;
+};
+// every bit is an action or zero-fill bit: field writes don't read the register
+struct zero_fill_flags_reg : BF_MMREG_MODWRITE(std::uint32_t, rw, 0x0000'00FF, 0, 0xFFFF'FF00)
+{
+    BF_COPY_SUPERCLASS(zero_fill_flags_reg)
+    BF_MMREGBITS(bool, rw, 1) FLAG1;  // oneToClear
+    BF_MMREGBITSET(bool, rw, 1, 4, 4) REQ; // oneToSet
+    BF_MMREGBITS(std::uint8_t, r, 24, 31) STATUS;
+};
+static_assert(sizeof(one_to_reg) == sizeof(std::uint32_t));
+static_assert(sizeof(zero_fill_reg) == sizeof(std::uint32_t));
+static_assert(sizeof(zero_fill_flags_reg) == sizeof(std::uint32_t));
+static_assert(bitfilled_test::passive_owner<zero_fill_reg>);
+static_assert(sizeof(zero_to_reg) == sizeof(std::uint32_t));
+static_assert(sizeof(flags_only_reg) == sizeof(std::uint32_t));
+static_assert(sizeof(zero_to_w_reg) == sizeof(std::uint32_t));
+static_assert(bitfilled_test::passive_owner<one_to_reg>);
+static_assert(bitfilled_test::passive_owner<zero_to_reg>);
+static_assert(StatelessField<decltype(one_to_reg::FLAG0)>);
+static_assert(StatelessField<decltype(one_to_reg::ITEM)>);
+static_assert(StatelessField<decltype(zero_to_w_reg::MODE)>);
+static_assert(one_to_reg::one_to_mask == 0x0000'000F and one_to_reg::zero_to_mask == 0);
+static_assert(zero_to_reg::one_to_mask == 0 and zero_to_reg::zero_to_mask == 0x0000'000F);
+static_assert(rw_reg::one_to_mask == 0 and rw_reg::zero_to_mask == 0);
+static_assert(zero_fill_reg::zero_fill_mask == 0xFFFF'0000 and one_to_reg::zero_fill_mask == 0);
+static_assert(rw_reg::zero_fill_mask == 0);
+
+// a bit can't be in more than one mask
+template <std::uint32_t ONE_TO, std::uint32_t ZERO_TO, std::uint32_t ZERO_FILL = 0>
+concept valid_masks = requires {
+    typename bitfilled::mmreg<std::uint32_t, access::rw, bitfilled::base, ONE_TO, ZERO_TO,
+                              ZERO_FILL>;
+};
+static_assert(valid_masks<0x1, 0x2>);
+static_assert(valid_masks<0xFFFF'FFFF, 0>);
+static_assert(not valid_masks<0x1, 0x1>);
+static_assert(not valid_masks<0xF0, 0x1F>);
+static_assert(valid_masks<0x1, 0x2, 0xFFFF'FFFC>);
+static_assert(not valid_masks<0x1, 0, 0x1>);
+static_assert(not valid_masks<0, 0x2, 0x3>);
+
 // register ops are looked up from where the register is defined (bf_mmr_ops)
 struct tagged_ops : bitfilled::base
 {};
@@ -157,8 +230,15 @@ struct tagged_peripheral
         BF_COPY_SUPERCLASS(reg_t)
         BF_MMREGBITS(bool, rw, 0) EN;
     } REG;
+    struct modwrite_t : BF_MMREG_MODWRITE(std::uint32_t, rw, 0x1, 0)
+    {
+        BF_COPY_SUPERCLASS(modwrite_t)
+        BF_MMREGBITS(bool, rw, 0) FLAG;
+    } SR;
 };
 static_assert(uses_ops<tagged_peripheral::reg_t, tagged_ops>());
+static_assert(std::is_base_of_v<bitfilled::mmreg<std::uint32_t, access::rw, tagged_ops, 0x1, 0>,
+                                tagged_peripheral::modwrite_t>);
 
 struct plain_peripheral
 {
@@ -211,7 +291,33 @@ struct bitband_int : bitfilled::host_integer<std::uint32_t, test_bitband>
     BF_BITS(bool, 3) FLAG;
     BF_BITSET(bool, 1, 4, 8) LINES;
 };
+struct bitband_sr : bitfilled::mmreg<std::uint32_t, access::rw, test_bitband, 0x0000'000F, 0>
+{
+    BF_COPY_SUPERCLASS(bitband_sr)
+    BF_MMREGBITS(bool, rw, 1) FLAG1;
+    BF_MMREGBITS(bool, rw, 9) EN;
+    BF_MMREGBITSET(bool, rw, 1, 4, 16) LINES;
+};
 static_assert(sizeof(bitband_int) == sizeof(std::uint32_t));
+static_assert(sizeof(bitband_sr) == sizeof(std::uint32_t));
+// zero-fill bits don't prevent bit-band access, unlike action bits
+struct bitband_fill_reg
+    : bitfilled::mmreg<std::uint32_t, access::rw, test_bitband, 0, 0, 0xFFFF'0000>
+{
+    BF_COPY_SUPERCLASS(bitband_fill_reg)
+    BF_MMREGBITS(bool, rw, 9) EN;
+    BF_MMREGBITSET(bool, rw, 1, 4, 4) LINES;
+};
+// action and zero-fill bits only: the bit-band ops fall back to a single store, without a read
+struct bitband_fill_sr
+    : bitfilled::mmreg<std::uint32_t, access::rw, test_bitband, 0x0000'000F, 0, 0xFFFF'FFF0>
+{
+    BF_COPY_SUPERCLASS(bitband_fill_sr)
+    BF_MMREGBITS(bool, rw, 1) FLAG1;
+};
+static_assert(sizeof(bitband_fill_reg) == sizeof(std::uint32_t));
+static_assert(sizeof(bitband_fill_sr) == sizeof(std::uint32_t));
+static_assert(bitfilled_test::passive_owner<bitband_sr>);
 struct bitband_reg : bitfilled::mmreg<std::uint32_t, access::rw, test_bitband>
 {
     BF_COPY_SUPERCLASS(bitband_reg)
@@ -279,6 +385,15 @@ class alias_region
     }
 };
 #endif
+
+// the stored value of a register (as plain memory) after a write: what the write wrote
+template <typename TReg, typename TAssign>
+std::uint32_t written(std::uint32_t before, TAssign assign)
+{
+    std::uint32_t storage = before;
+    assign(reinterpret_cast<volatile TReg&>(storage));
+    return storage;
+}
 
 const suite<"mmreg"> mmreg = []
 {
@@ -393,6 +508,55 @@ const suite<"mmreg"> mmreg = []
         wo.SET = 0b1001U;
         expect(that % values[1] == (0b1001U << 16));
     };
+    "mmregs write-action masks"_test = []
+    {
+        // H1: action bits outside the field are written as 0, the other bits are kept
+        expect(that % written<one_to_reg>(0x0000'550F, [](auto& reg) { reg.MODE = 0xAA; }) ==
+               0x0000'AA00U);
+        // H2, H3: writing a flag only acts on that flag
+        expect(that % written<one_to_reg>(0x0000'550F, [](auto& reg) { reg.FLAG1 = true; }) ==
+               0x0000'5502U);
+        expect(that % written<one_to_reg>(0x0000'550F, [](auto& reg) { reg.FLAG1 = false; }) ==
+               0x0000'5500U);
+        // H4: zeroTo bits are written as 1
+        expect(that % written<zero_to_reg>(0x0000'5500, [](auto& reg) { reg.MODE = 0xAA; }) ==
+               0x0000'AA0FU);
+        // H5: nothing to preserve, the register isn't read
+        expect(that % written<flags_only_reg>(0xDEAD'BEEF, [](auto& reg) { reg.MODE = 0xAA; }) ==
+               0x0000'AA00U);
+        // H6: write-only register, zeroTo bits are written as 1, the others as 0
+        expect(that % written<zero_to_w_reg>(0xDEAD'BEEF, [](auto& reg) { reg.MODE = 0xAA; }) ==
+               0x0000'AA0FU);
+        // H7: bit field set items
+        expect(that % written<one_to_reg>(0x0000'550F, [](auto& reg) { reg.ITEM[1] = true; }) ==
+               0x0000'5700U);
+        // H9: the register is read for the preserved bits, the zero-fill bits keep their value
+        // (writing them back changes nothing either), only the action bits are masked
+        expect(that % written<zero_fill_reg>(0xDEAD'55FF, [](auto& reg) { reg.MODE = 0xAA; }) ==
+               0xDEAD'AAF0U);
+        expect(that % written<zero_fill_reg>(0xDEAD'55FF, [](auto& reg) { reg.FLAG1 = true; }) ==
+               0xDEAD'55F2U);
+        // H10: action and zero-fill bits only, nothing to preserve, the register isn't read
+        expect(that % written<zero_fill_flags_reg>(0xDEAD'BEEF,
+                                                   [](auto& reg) { reg.FLAG1 = true; }) ==
+               0x0000'0002U);
+        expect(that %
+                   written<zero_fill_flags_reg>(0xDEAD'BEEF, [](auto& reg) { reg.REQ[2] = true; }) ==
+               0x0000'0040U);
+        // H8: no masks, unchanged behaviour
+        expect(that % written<rw_reg>(0x0000'550F, [](auto& reg) { reg.MODE = 0xAU; }) ==
+               0x0000'55AFU);
+
+        // non-volatile registers behave the same
+        one_to_reg sr;
+        sr = 0x0000'550F;
+        sr.MODE = 0xAA;
+        expect(that % static_cast<std::uint32_t>(sr) == 0x0000'AA00U);
+        zero_to_reg zr;
+        zr = 0x0000'5500;
+        zr.MODE = 0xAA;
+        expect(that % static_cast<std::uint32_t>(zr) == 0x0000'AA0FU);
+    };
     "bit-band ops without alias access"_test = []
     {
         // non-volatile owners (e.g. copies) never use the alias
@@ -403,6 +567,23 @@ const suite<"mmreg"> mmreg = []
         expect(that % static_cast<std::uint32_t>(value) == ((1U << 3) | (1U << 10)));
         expect(that % bitfilled_test::value_of(value.FLAG) == true);
         expect(that % bitfilled_test::value_of(value.LINES[2]) == true);
+        bitband_sr copy;
+        copy = 0x0000'550F;
+        copy.EN = true;
+        expect(that % static_cast<std::uint32_t>(copy) == 0x0000'5700U);
+        expect(that % bitfilled_test::value_of(copy.EN) == true);
+
+        // single-bit writes of a register with action bits outside of the bit don't use the
+        // alias, as the bus read-modify-write would trigger them (bitband ops fall back)
+        expect(that % written<bitband_sr>(0x0000'550F, [](auto& reg) { reg.FLAG1 = true; }) ==
+               0x0000'5502U);
+        expect(that % written<bitband_sr>(0x0000'550F, [](auto& reg) { reg.EN = true; }) ==
+               0x0000'5700U);
+        expect(that % written<bitband_sr>(0x0000'550F, [](auto& reg) { reg.LINES[1] = true; }) ==
+               0x0002'5500U);
+        // ... and with zero-fill bits only, they don't read the register
+        expect(that % written<bitband_fill_sr>(0xDEAD'BEEF, [](auto& reg) { reg.FLAG1 = true; }) ==
+               0x0000'0002U);
     };
 #ifdef __linux__
     // checks which accesses use the bit-band alias region, see alias_region
@@ -440,6 +621,24 @@ const suite<"mmreg"> mmreg = []
         expect(that % bitfilled_test::value_of(copy.FLAG) == false);
         alias_region::word(&copy, 3) = 1;
         expect(that % bitfilled_test::value_of(copy.FLAG) == false);
+
+        // registers with action bits outside of the written bit don't use the alias
+        std::uint32_t sr_storage = 0x0000'550F;
+        auto& sr = reinterpret_cast<volatile bitband_sr&>(sr_storage);
+        sr.EN = true;
+        sr.LINES[1] = true;
+        expect(that % alias_region::word(&sr, 9) == 0U);
+        expect(that % alias_region::word(&sr, 17) == 0U);
+        expect(that % sr_storage == 0x0002'5700U);
+
+        // zero-fill bits don't prevent alias access
+        std::uint32_t fill_storage = 0;
+        auto& fill = reinterpret_cast<volatile bitband_fill_reg&>(fill_storage);
+        fill.EN = true;
+        fill.LINES[3] = true;
+        expect(that % alias_region::word(&fill, 9) == 1U);
+        expect(that % alias_region::word(&fill, 7) == 1U);
+        expect(that % fill_storage == 0U);
     };
 #endif
 };

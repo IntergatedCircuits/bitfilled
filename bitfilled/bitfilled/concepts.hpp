@@ -41,6 +41,36 @@ concept BitfieldValue =
     (std::integral<T> or std::is_enum_v<T>) and std::is_same_v<T, std::remove_cv_t<T>>;
 
 // ---------------------------------------------------------------------------------------------
+// storage
+
+/// @brief  The storage defines write-action masks (named after SVD's modifiedWriteValues):
+///         `one_to_mask` holds the bits where writing 1 triggers an action (and writing 0 has no
+///         effect), `zero_to_mask` the bits where writing 0 triggers an action (and writing 1 has
+///         no effect).
+template <typename T>
+concept DefinesWriteActions = requires {
+    T::one_to_mask;
+    T::zero_to_mask;
+};
+
+/// @brief  The storage defines a zero-fill mask: `zero_fill_mask` holds the bits that a field
+///         write may write as 0, instead of preserving their current value (e.g. read-only bits,
+///         or reserved bits with a reset value of 0).
+template <typename T>
+concept DefinesZeroFill = requires { T::zero_fill_mask; };
+
+/// @brief  The write-action masks of a register (integers of the same type) are disjoint: a bit
+///         can't trigger an action on both 1 and 0, and the zero-fill bits trigger no action
+///         (see @ref mmreg).
+// The masks are `auto` parameters: Clang (as of 22) ignores a concept with parameters of a
+// dependent type (`template <typename T, T ONE_TO, ...>`) in the constraints of a class template.
+template <auto ONE_TO, auto ZERO_TO, auto ZERO_FILL = decltype(ONE_TO){}>
+concept ValidWriteMasks =
+    Integral<decltype(ONE_TO)> and std::same_as<decltype(ONE_TO), decltype(ZERO_TO)> and
+    std::same_as<decltype(ONE_TO), decltype(ZERO_FILL)> and ((ONE_TO & ZERO_TO) == 0) and
+    (((ONE_TO | ZERO_TO) & ZERO_FILL) == 0);
+
+// ---------------------------------------------------------------------------------------------
 // bit field operations
 
 namespace detail

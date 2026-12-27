@@ -19,7 +19,9 @@ struct bitband
     /// @brief  These bitfield operations use bit-band memory access for single-bit manipulation,
     ///         as it is implemented on ARM Cortex M3/M4 CPU architectures.
     ///         Only single bits of volatile owners are accessed through the bit-band alias,
-    ///         everything else uses the @ref base operations.
+    ///         everything else uses the @ref base operations. Single-bit writes also use the
+    ///         base operations when the owner has write-action bits (see @ref mmreg) outside of
+    ///         the written bit.
     /// @note   These operations shall only be used on types that map directly to memory
     ///         ( @ref host_integer and @ref mmreg ), whose volatile objects are located in the
     ///         bit-band region of BASE_ADDRESS.
@@ -56,6 +58,16 @@ struct bitband
             // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast,performance-no-int-to-ptr)
         }
 
+        /// @brief  Whether writing the bits of WRITTEN through the bit-band alias is the same as
+        ///         writing them through the owner: the bus performs a read-modify-write of the
+        ///         whole word, which writes the action bits outside of WRITTEN (ONE_TO and
+        ///         ZERO_TO) back with their current value, triggering their action.
+        template <int_type WRITTEN>
+        static constexpr bool alias_writeable()
+        {
+            return ((base_ops::one_to_mask() | base_ops::zero_to_mask()) & ~WRITTEN) == 0;
+        }
+
       public:
         // Only volatile owners are accessed through the bit-band alias. For the compiler the alias
         // is an unrelated object (of a possibly different type), so with a non-volatile owner it
@@ -74,7 +86,9 @@ struct bitband
         static void set_field(volatile bitfield_props<FIRST_BIT, LAST_BIT>& bf, TVal value)
             requires(is_writeable<base_ops::access()>)
         {
-            if constexpr (FIRST_BIT == LAST_BIT)
+            using props = bitfield_props<FIRST_BIT, LAST_BIT>;
+            if constexpr ((FIRST_BIT == LAST_BIT) and
+                          alias_writeable<props::position_field(int_type{1})>())
             {
                 detail::check_field<TVal, base_ops, FIRST_BIT, LAST_BIT>();
                 const auto intval = static_cast<base_ops::int_type>(value);
@@ -106,10 +120,14 @@ struct bitband
                  std::size_t index, TVal value)
             requires(is_writeable<base_ops::access()>)
         {
-            if constexpr (ITEM_SIZE == 1)
+            using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>;
+            // the written bit depends on the run-time index, unless there is a single item
+            if constexpr ((ITEM_SIZE == 1) and
+                          alias_writeable<(ITEM_COUNT == 1) ? props::position_field(int_type{1}, 0)
+                                                            : int_type{}>())
             {
                 detail::check_items<TVal, base_ops, ITEM_SIZE, ITEM_COUNT, OFFSET>();
-                regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>::check_index(index);
+                props::check_index(index);
                 const auto intval = static_cast<base_ops::int_type>(value);
                 bitmemory(bf, bf.offset(index)) = intval;
             }

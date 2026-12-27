@@ -21,7 +21,7 @@ static_assert(FieldOps<host_integer<std::int8_t>::bf_ops>);
 static_assert(FieldOps<packed_integer<std::endian::big, 3>::bf_ops>);
 static_assert(FieldOps<bytes<20, std::endian::little>::bf_ops>);
 static_assert(FieldOps<mmreg<std::uint32_t, access::r>::bf_ops>);
-static_assert(FieldOps<mmreg<std::uint16_t, access::w>::bf_ops>);
+static_assert(FieldOps<mmreg<std::uint16_t, access::w, base, 0x1, 0x2, 0x4>::bf_ops>);
 static_assert(FieldOps<bitband<0x4000'0000>::bitfield_ops<mmreg<std::uint32_t>>>);
 static_assert(FieldOps<owned_ops<host_integer<std::uint16_t>::bf_ops, struct some_owner>>);
 
@@ -146,6 +146,20 @@ static_assert(BitfieldStorage<grown_owner> and not BitfieldOwner<grown_owner>);
 static_assert(BitfieldStorage<destructing_owner> and not BitfieldOwner<destructing_owner>);
 
 // ---------------------------------------------------------------------------------------------
+// ValidWriteMasks
+
+using u32 = std::uint32_t;
+static_assert(ValidWriteMasks<u32{0x1}, u32{0x2}>);
+static_assert(ValidWriteMasks<u32{0xFFFF'FFFF}, u32{0}>);
+static_assert(ValidWriteMasks<u32{0x1}, u32{0x2}, u32{0xC}>);
+static_assert(not ValidWriteMasks<u32{0x1}, u32{0x1}>);
+static_assert(not ValidWriteMasks<u32{0x1}, u32{0}, u32{0x1}>);
+static_assert(not ValidWriteMasks<u32{0}, u32{0x2}, u32{0x3}>);
+static_assert(not ValidWriteMasks<u32{0x1}, std::uint16_t{0x2}>, "masks of different types");
+static_assert(not ValidWriteMasks<1.0, 2.0>, "not integral");
+
+
+// ---------------------------------------------------------------------------------------------
 // DefinableField, DefinableItems
 
 using ops8 = host_integer<std::uint8_t>::bf_ops;
@@ -172,7 +186,7 @@ static_assert(not DefinableItems<std::uint8_t, ops8, 4, 0, 0>, "no items");
 // descriptors and accessors (on MSVC the fields are `__declspec(property)` accessors)
 #ifndef _MSC_VER
 
-struct act_reg : BF_MMREG(std::uint32_t, rw)
+struct act_reg : BF_MMREG_MODWRITE(std::uint32_t, rw, 0x0000'00F1, 0)
 {
     BF_OWNER(act_reg)
     BF_MMREGBITS(bool, rw, 0) FLAG;

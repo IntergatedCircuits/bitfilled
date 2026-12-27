@@ -75,13 +75,29 @@ struct mmr_rw
 /// @tparam T: the underlying integer type of the register
 /// @tparam ACCESS: the access rights of the register
 /// @tparam TOps: the type containing the bitfield_ops type for bitfield operations
-template <Integral T, enum access ACCESS = access::readwrite, typename TOps = bitfilled::base>
+/// @tparam ONE_TO: the bits where writing 1 triggers an action, and writing 0 has no effect
+///         (SVD modifiedWriteValues oneToClear, oneToSet, oneToToggle)
+/// @tparam ZERO_TO: the bits where writing 0 triggers an action, and writing 1 has no effect
+///         (SVD modifiedWriteValues zeroToClear, zeroToSet, zeroToToggle)
+/// @tparam ZERO_FILL: the bits that field writes may write as 0 instead of preserving them,
+///         as writing 0 doesn't change them: read-only bits, and reserved bits whose reset
+///         value is 0. Unlike the action bits, these don't prevent bit-band access.
+/// @details Field writes preserve all other bits, except the action bits, which are written
+///          with their no-effect value (ONE_TO bits as 0, ZERO_TO bits as 1),
+///          and the ZERO_FILL bits, which are written as 0.
+///          The register is only read if a bit outside of the written field needs preserving.
+template <Integral T, enum access ACCESS = access::readwrite, typename TOps = bitfilled::base,
+          T ONE_TO = 0, T ZERO_TO = 0, T ZERO_FILL = 0>
+    requires ValidWriteMasks<ONE_TO, ZERO_TO, ZERO_FILL>
 struct mmreg : public detail::accesscondition<ACCESS, detail::mmr_r<T>, detail::mmr_w<T>,
                                               detail::mmr_rw<T>>::type
 {
     using superclass = mmreg;
     using value_type = T;
     using bf_ops = TOps::template bitfield_ops<mmreg, ACCESS>;
+    static constexpr T one_to_mask = ONE_TO;
+    static constexpr T zero_to_mask = ZERO_TO;
+    static constexpr T zero_fill_mask = ZERO_FILL;
 
   private:
     using base_type = detail::accesscondition<ACCESS, detail::mmr_r<T>, detail::mmr_w<T>,

@@ -289,6 +289,44 @@ struct base
         {
             return std::min(value_bits<int_type>, byte_bits * sizeof(T));
         }
+        /// @return the bits where writing 1 triggers an action (none unless the storage defines it)
+        static constexpr int_type one_to_mask()
+        {
+            if constexpr (DefinesWriteActions<T>)
+            {
+                return static_cast<int_type>(T::one_to_mask);
+            }
+            else
+            {
+                return int_type{};
+            }
+        }
+        /// @return the bits where writing 0 triggers an action (none unless the storage defines it)
+        static constexpr int_type zero_to_mask()
+        {
+            if constexpr (DefinesWriteActions<T>)
+            {
+                return static_cast<int_type>(T::zero_to_mask);
+            }
+            else
+            {
+                return int_type{};
+            }
+        }
+
+        /// @return the bits that a write may write as 0 instead of preserving them
+        ///         (none unless the storage defines it)
+        static constexpr int_type zero_fill_mask()
+        {
+            if constexpr (DefinesZeroFill<T>)
+            {
+                return static_cast<int_type>(T::zero_fill_mask);
+            }
+            else
+            {
+                return int_type{};
+            }
+        }
 
       protected:
         /// @brief  The bit field properties are located at the address of their owner object.
@@ -302,23 +340,34 @@ struct base
         {
             return static_cast<int_type>(owner(ptr));
         }
+        /// @return the storage bits that a write must preserve, by writing back their current value
+        static constexpr int_type preserve_mask()
+        {
+            return static_cast<int_type>(
+                bitfield_props<0, storage_bits() - 1>::template mask<int_type>() &
+                ~(one_to_mask() | zero_to_mask() | zero_fill_mask()));
+        }
         /// @brief  Computes the value of the storage that a field write starts from:
-        ///         the current value, which is only read if any bit lies outside of OVERWRITTEN
-        ///         (the bits that the field write always replaces).
+        ///         the preserved bits keep their current value, the action bits get the value
+        ///         that triggers no action (ONE_TO bits 0, ZERO_TO bits 1).
+        ///         The storage is only read if any preserved bit lies outside of OVERWRITTEN
+        ///         (the bits that the field write always replaces). The zero-fill bits are 0
+        ///         without a read, and keep their current value with one (either is valid,
+        ///         keeping them only clears the action bits, instead of masking with an
+        ///         irregular constant that may not fit in an instruction).
         template <int_type OVERWRITTEN, typename Tptr>
         static int_type write_base(Tptr& ptr)
         {
-            constexpr auto storage_mask =
-                bitfield_props<0, storage_bits() - 1>::template mask<int_type>();
             constexpr bool readable = is_readable<bitfield_ops::access()> and
                                       not is_ephemeralwrite<bitfield_ops::access()>;
-            if constexpr (readable and ((storage_mask & ~OVERWRITTEN) != 0))
+            if constexpr (readable and ((preserve_mask() & ~OVERWRITTEN) != 0))
             {
-                return getter(ptr);
+                return static_cast<int_type>((getter(ptr) & (preserve_mask() | zero_fill_mask())) |
+                                             zero_to_mask());
             }
             else
             {
-                return int_type{};
+                return zero_to_mask();
             }
         }
         template <std::size_t FIRST_BIT, std::size_t LAST_BIT, typename Tptr>
