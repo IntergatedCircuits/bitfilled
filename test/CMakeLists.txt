@@ -15,6 +15,7 @@ target_sources(${PROJECT_NAME}-test
         $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:group.test.cpp>
         $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:mmreg.test.cpp>
         $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:span.test.cpp>
+        $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:svd2mmregmap.test.cpp>
 )
 target_link_libraries(${PROJECT_NAME}-build-test
     PUBLIC
@@ -35,6 +36,35 @@ target_link_libraries(${PROJECT_NAME}-index-check-test
         ut
 )
 add_test(NAME ${PROJECT_NAME}-index-check-test COMMAND ${PROJECT_NAME}-index-check-test)
+
+# golden output tests of the SVD register map generator
+include(svd2mmregmap)
+bitfilled_svd2mmregmap_available(SVD2MMREGMAP_AVAILABLE)
+if(SVD2MMREGMAP_AVAILABLE)
+    # generate NAME.hpp from test.svd with the given generator arguments,
+    # and compare it with the golden svd2mmregmap/NAME.hpp
+    function(svd2mmregmap_golden_test NAME)
+        bitfilled_svd2mmregmap_golden_test(NAME ${NAME}
+            SVD ${CMAKE_CURRENT_SOURCE_DIR}/svd2mmregmap/test.svd
+            GOLDEN ${CMAKE_CURRENT_SOURCE_DIR}/svd2mmregmap/${NAME}.hpp
+            ARGS ${ARGN}
+        )
+    endfunction()
+    svd2mmregmap_golden_test(test --enums --bitband)
+    svd2mmregmap_golden_test(test_infer EVT --enums --infer-write-actions --namespace test_infer)
+    svd2mmregmap_golden_test(test_macro ACC UART --ops-macro --namespace test_macro)
+    svd2mmregmap_golden_test(test_nospans SPN --no-spans --namespace test_nospans)
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+        # an --ops-macro header requires its macros
+        add_test(NAME svd2mmregmap-ops-macro-required
+            COMMAND ${CMAKE_CXX_COMPILER} -std=c++20 -fsyntax-only -x c++
+                -I${PROJECT_SOURCE_DIR}/bitfilled
+                ${CMAKE_CURRENT_SOURCE_DIR}/svd2mmregmap/test_macro.hpp
+        )
+        set_tests_properties(svd2mmregmap-ops-macro-required PROPERTIES
+            PASS_REGULAR_EXPRESSION "define BF_ACC_MMR_OPS")
+    endif()
+endif()
 
 if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     target_compile_options(${PROJECT_NAME}-build-test PUBLIC /W4 /WX /permissive-)

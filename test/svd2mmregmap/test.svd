@@ -1,0 +1,997 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Minimal SVD for the svd2mmregmap golden test: one register per mapping rule of
+     docs/cr-svd-access-semantics.md, plus bit field set and register layout cases. -->
+<device schemaVersion="1.3" xmlns:xs="http://www.w3.org/2001/XMLSchema-instance" xs:noNamespaceSchemaLocation="CMSIS-SVD.xsd">
+  <name>TEST</name>
+  <version>1.0</version>
+  <description>svd2mmregmap test device</description>
+  <cpu>
+    <name>CM4</name>
+    <revision>r0p1</revision>
+    <endian>little</endian>
+    <mpuPresent>false</mpuPresent>
+    <fpuPresent>false</fpuPresent>
+    <nvicPrioBits>4</nvicPrioBits>
+    <vendorSystickConfig>false</vendorSystickConfig>
+  </cpu>
+  <addressUnitBits>8</addressUnitBits>
+  <width>32</width>
+  <size>32</size>
+  <access>read-write</access>
+  <resetValue>0</resetValue>
+  <resetMask>0xFFFFFFFF</resetMask>
+  <peripherals>
+    <!-- access semantics, in the bit-band region -->
+    <peripheral>
+      <name>ACC</name>
+      <description>Access semantics</description>
+      <baseAddress>0x40001000</baseAddress>
+      <addressBlock><offset>0</offset><size>0x100</size><usage>registers</usage></addressBlock>
+      <registers>
+        <register>
+          <name>STATUS</name>
+          <description>read-only register</description>
+          <addressOffset>0x00</addressOffset>
+          <access>read-only</access>
+          <fields>
+            <field><name>READY</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>LEVEL</name><bitOffset>8</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>DATA</name>
+          <description>write-only register</description>
+          <addressOffset>0x04</addressOffset>
+          <access>write-only</access>
+          <fields>
+            <field><name>DATA</name><bitOffset>0</bitOffset><bitWidth>16</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>CTRL</name>
+          <description>read-write register with field level semantics</description>
+          <addressOffset>0x08</addressOffset>
+          <fields>
+            <field><name>EN</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>BUSY</name><bitOffset>1</bitOffset><bitWidth>1</bitWidth><access>read-only</access></field>
+            <field>
+              <name>KEY</name><description>write-once field in an ordinary register</description>
+              <bitOffset>4</bitOffset><bitWidth>4</bitWidth><access>read-writeOnce</access>
+            </field>
+            <field>
+              <name>MIRROR</name><description>only the last read value may be written</description>
+              <bitOffset>8</bitOffset><bitWidth>2</bitWidth>
+              <writeConstraint><writeAsRead>true</writeAsRead></writeConstraint>
+            </field>
+            <field>
+              <name>SPEED</name><description>enumerated values only</description>
+              <bitOffset>12</bitOffset><bitWidth>2</bitWidth>
+              <writeConstraint><useEnumeratedValues>true</useEnumeratedValues></writeConstraint>
+              <enumeratedValues>
+                <enumeratedValue><name>SLOW</name><value>0</value></enumeratedValue>
+                <enumeratedValue><name>FAST</name><value>1</value></enumeratedValue>
+              </enumeratedValues>
+            </field>
+            <field>
+              <name>PRESC</name><description>range constrained</description>
+              <bitOffset>16</bitOffset><bitWidth>8</bitWidth>
+              <writeConstraint><range><minimum>1</minimum><maximum>100</maximum></range></writeConstraint>
+            </field>
+          </fields>
+        </register>
+        <register>
+          <name>CFG</name>
+          <description>write once register</description>
+          <addressOffset>0x0C</addressOffset>
+          <access>writeOnce</access>
+          <fields>
+            <field><name>MODE</name><bitOffset>0</bitOffset><bitWidth>3</bitWidth></field>
+            <field><name>LOCK</name><bitOffset>4</bitOffset><bitWidth>1</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>CFG2</name>
+          <description>read write once register</description>
+          <addressOffset>0x10</addressOffset>
+          <access>read-writeOnce</access>
+          <fields>
+            <field><name>MODE</name><bitOffset>0</bitOffset><bitWidth>3</bitWidth></field>
+            <field><name>LOCK</name><bitOffset>4</bitOffset><bitWidth>1</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>SR</name>
+          <description>mixed write-1-to-clear flags and ordinary fields</description>
+          <addressOffset>0x14</addressOffset>
+          <fields>
+            <field><name>FLAG0</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+            <field><name>FLAG1</name><bitOffset>1</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+            <field><name>SET</name><bitOffset>2</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToSet</modifiedWriteValues></field>
+            <field><name>TOGGLE</name><bitOffset>3</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToToggle</modifiedWriteValues></field>
+            <field><name>MODE</name><bitOffset>8</bitOffset><bitWidth>8</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ZSR</name>
+          <description>write-0-to-clear flags</description>
+          <addressOffset>0x18</addressOffset>
+          <fields>
+            <field><name>ZFLAG</name><bitOffset>0</bitOffset><bitWidth>4</bitWidth><modifiedWriteValues>zeroToClear</modifiedWriteValues></field>
+            <field><name>ZSET</name><bitOffset>4</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>zeroToSet</modifiedWriteValues></field>
+            <field><name>ZTOGGLE</name><bitOffset>5</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>zeroToToggle</modifiedWriteValues></field>
+            <field><name>MODE</name><bitOffset>8</bitOffset><bitWidth>8</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ICR</name>
+          <description>register level oneToClear, without fields</description>
+          <addressOffset>0x1C</addressOffset>
+          <modifiedWriteValues>oneToClear</modifiedWriteValues>
+        </register>
+        <register>
+          <name>CNT</name>
+          <description>any write clears / sets</description>
+          <addressOffset>0x20</addressOffset>
+          <fields>
+            <field><name>COUNT</name><bitOffset>0</bitOffset><bitWidth>16</bitWidth><modifiedWriteValues>clear</modifiedWriteValues></field>
+            <field><name>OVF</name><bitOffset>16</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>set</modifiedWriteValues></field>
+          </fields>
+        </register>
+        <register>
+          <name>WZ</name>
+          <description>write-only register with write-0-to-clear bits</description>
+          <addressOffset>0x24</addressOffset>
+          <access>write-only</access>
+          <fields>
+            <field><name>CLR</name><bitOffset>0</bitOffset><bitWidth>4</bitWidth><modifiedWriteValues>zeroToClear</modifiedWriteValues></field>
+          </fields>
+        </register>
+        <register>
+          <name>SEC</name>
+          <description>secure access only</description>
+          <addressOffset>0x28</addressOffset>
+          <protection>s</protection>
+        </register>
+      </registers>
+    </peripheral>
+    <!-- read side effects: no bit-band opt-in -->
+    <peripheral>
+      <name>UART</name>
+      <description>Read side effects</description>
+      <baseAddress>0x40002000</baseAddress>
+      <addressBlock><offset>0</offset><size>0x100</size><usage>registers</usage></addressBlock>
+      <registers>
+        <register>
+          <name>ISR</name>
+          <description>flags, a read side effect, and preserved fields</description>
+          <addressOffset>0x00</addressOffset>
+          <fields>
+            <field><name>PE</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+            <field><name>RXNE</name><bitOffset>5</bitOffset><bitWidth>1</bitWidth><readAction>clear</readAction></field>
+            <field><name>RXFIFOEN</name><bitOffset>8</bitOffset><bitWidth>1</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>RDR</name>
+          <description>reading pops the FIFO</description>
+          <addressOffset>0x04</addressOffset>
+          <access>read-only</access>
+          <readAction>modify</readAction>
+          <fields>
+            <field><name>RDR</name><bitOffset>0</bitOffset><bitWidth>9</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>UART</name>
+          <description>named like its peripheral: the register type gets an r suffix</description>
+          <addressOffset>0x08</addressOffset>
+          <fields>
+            <field><name>MODE</name><bitOffset>0</bitOffset><bitWidth>2</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>INT</name>
+          <description>lowercase name is a C++ keyword: the register type is escaped</description>
+          <addressOffset>0x0C</addressOffset>
+          <fields>
+            <field><name>EN</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth></field>
+          </fields>
+        </register>
+      </registers>
+    </peripheral>
+    <!-- bit field sets and register layout, outside of the bit-band region -->
+    <peripheral>
+      <name>PORTA</name>
+      <groupName>PORT</groupName>
+      <description>Bit field sets and register layout</description>
+      <baseAddress>0x50000000</baseAddress>
+      <size>16</size>
+      <addressBlock><offset>0</offset><size>0x100</size><usage>registers</usage></addressBlock>
+      <registers>
+        <register>
+          <name>OUT</name>
+          <description>1-bit set, the set has the name of the register</description>
+          <addressOffset>0x00</addressOffset>
+          <fields>
+            <field><name>OUT0</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>OUT1</name><bitOffset>1</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>OUT2</name><bitOffset>2</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>OUT3</name><bitOffset>3</bitOffset><bitWidth>1</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>MODE</name>
+          <description>2-bit set with a suffix, and a separate field</description>
+          <addressOffset>0x02</addressOffset>
+          <fields>
+            <field><name>PIN0_MODE</name><bitOffset>0</bitOffset><bitWidth>2</bitWidth></field>
+            <field><name>PIN1_MODE</name><bitOffset>2</bitOffset><bitWidth>2</bitWidth></field>
+            <field><name>PIN2_MODE</name><bitOffset>4</bitOffset><bitWidth>2</bitWidth></field>
+            <field><name>LOCK</name><bitOffset>15</bitOffset><bitWidth>1</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>NOSET</name>
+          <description>sequences that are not sets</description>
+          <addressOffset>0x04</addressOffset>
+          <fields>
+            <!-- doesn't start at 0 -->
+            <field><name>CH1</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>CH2</name><bitOffset>1</bitOffset><bitWidth>1</bitWidth></field>
+            <!-- not adjacent -->
+            <field><name>EN0</name><bitOffset>4</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>EN1</name><bitOffset>6</bitOffset><bitWidth>1</bitWidth></field>
+            <!-- different access -->
+            <field><name>F0</name><bitOffset>8</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>F1</name><bitOffset>9</bitOffset><bitWidth>1</bitWidth><access>read-only</access></field>
+          </fields>
+        </register>
+        <register>
+          <dim>3</dim>
+          <dimIncrement>2</dimIncrement>
+          <name>BUF[%s]</name>
+          <description>register array</description>
+          <addressOffset>0x08</addressOffset>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>16</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <dim>2</dim>
+          <dimIncrement>4</dimIncrement>
+          <name>CFG%s</name>
+          <description>registers with indexed names, merged into an array</description>
+          <addressOffset>0x10</addressOffset>
+          <size>32</size>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <dim>2</dim>
+          <dimIncrement>4</dimIncrement>
+          <dimIndex>1-2</dimIndex>
+          <name>CH%s</name>
+          <description>indexed registers starting at 1: only a log entry, no array</description>
+          <addressOffset>0x18</addressOffset>
+          <size>32</size>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IMR</name>
+          <description>interrupt mask</description>
+          <addressOffset>0x20</addressOffset>
+          <fields>
+            <field><name>MASK</name><bitOffset>0</bitOffset><bitWidth>16</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>RSV</name>
+          <description>reserved bits with a nonzero reset value are preserved, the others written as 0</description>
+          <addressOffset>0x28</addressOffset>
+          <size>32</size>
+          <resetValue>0x00000100</resetValue>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>8</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>EMR</name>
+          <description>event mask, same type as IMR</description>
+          <addressOffset>0x24</addressOffset>
+          <fields>
+            <field><name>MASK</name><bitOffset>0</bitOffset><bitWidth>16</bitWidth></field>
+          </fields>
+        </register>
+        <!-- a contiguous cluster array: a struct array -->
+        <cluster>
+          <dim>2</dim>
+          <dimIncrement>8</dimIncrement>
+          <dimIndex>0-1</dimIndex>
+          <name>CHN%s</name>
+          <description>channel</description>
+          <addressOffset>0x40</addressOffset>
+          <register>
+            <name>CTL</name>
+            <description>channel control</description>
+            <addressOffset>0x0</addressOffset>
+            <size>32</size>
+            <fields>
+              <field><name>EN</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth></field>
+            </fields>
+          </register>
+          <register>
+            <name>DAT</name>
+            <description>channel data</description>
+            <addressOffset>0x4</addressOffset>
+            <size>32</size>
+            <fields>
+              <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+            </fields>
+          </register>
+        </cluster>
+        <!-- a cluster array with gaps between the elements: every element is flattened -->
+        <cluster>
+          <dim>2</dim>
+          <dimIncrement>0xC</dimIncrement>
+          <name>GAP[%s]</name>
+          <description>gapped channel</description>
+          <addressOffset>0x50</addressOffset>
+          <register>
+            <name>CTL</name>
+            <description>gapped channel control</description>
+            <addressOffset>0x0</addressOffset>
+            <size>32</size>
+            <fields>
+              <field><name>EN</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth></field>
+            </fields>
+          </register>
+          <register>
+            <name>DAT</name>
+            <description>gapped channel data</description>
+            <addressOffset>0x4</addressOffset>
+            <size>32</size>
+            <fields>
+              <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+            </fields>
+          </register>
+        </cluster>
+      </registers>
+    </peripheral>
+    <peripheral derivedFrom="PORTA">
+      <name>PORTB</name>
+      <baseAddress>0x50000400</baseAddress>
+    </peripheral>
+    <!-- overlapping registers (U1 to U6), in the bit-band region -->
+    <peripheral>
+      <name>OVL</name>
+      <description>Overlapping registers</description>
+      <baseAddress>0x40003000</baseAddress>
+      <addressBlock><offset>0</offset><size>0x100</size><usage>registers</usage></addressBlock>
+      <registers>
+        <!-- U1: alternateRegister views with their own access -->
+        <register>
+          <name>PRESCALE_RD</name><access>read-only</access>
+          <addressOffset>0x00</addressOffset>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>16</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>PRESCALE_WR</name><alternateRegister>PRESCALE_RD</alternateRegister><access>write-only</access>
+          <addressOffset>0x00</addressOffset>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>16</bitWidth></field>
+            <field><name>RELOAD</name><bitOffset>16</bitOffset><bitWidth>1</bitWidth></field>
+          </fields>
+        </register>
+        <!-- U2: the same, without alternateRegister -->
+        <register>
+          <name>CNT_RD</name><access>read-only</access>
+          <addressOffset>0x04</addressOffset>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>16</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>CNT_WR</name><access>write-only</access>
+          <addressOffset>0x04</addressOffset>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>16</bitWidth></field>
+            <field><name>RELOAD</name><bitOffset>16</bitOffset><bitWidth>1</bitWidth></field>
+          </fields>
+        </register>
+        <!-- U3: word, halfword and byte views -->
+        <register>
+          <name>DATA</name>
+          <addressOffset>0x08</addressOffset>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>DATAL</name><alternateGroup>DATA16</alternateGroup>
+          <addressOffset>0x08</addressOffset><size>16</size>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>16</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>DATAH</name><alternateGroup>DATA16</alternateGroup>
+          <addressOffset>0x0a</addressOffset><size>16</size>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>16</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>DATALL</name><alternateGroup>DATA8</alternateGroup>
+          <addressOffset>0x08</addressOffset><size>8</size>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>8</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>DATALU</name><alternateGroup>DATA8</alternateGroup>
+          <addressOffset>0x09</addressOffset><size>8</size>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>8</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>DATAHL</name><alternateGroup>DATA8</alternateGroup>
+          <addressOffset>0x0a</addressOffset><size>8</size>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>8</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>DATAHU</name><alternateGroup>DATA8</alternateGroup>
+          <addressOffset>0x0b</addressOffset><size>8</size>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>8</bitWidth></field>
+          </fields>
+        </register>
+        <!-- U4: an alternateGroup repeating a register name -->
+        <register>
+          <name>STAT</name>
+          <addressOffset>0x0c</addressOffset>
+          <fields>
+            <field><name>READY</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>STAT</name><alternateGroup>ALT</alternateGroup>
+          <addressOffset>0x0c</addressOffset>
+          <fields>
+            <field><name>ERROR</name><bitOffset>1</bitOffset><bitWidth>1</bitWidth></field>
+          </fields>
+        </register>
+        <!-- U6: two-register views with one common character -->
+        <register>
+          <name>PCNTR</name>
+          <addressOffset>0x10</addressOffset>
+          <fields>
+            <field><name>PODR</name><bitOffset>0</bitOffset><bitWidth>16</bitWidth></field>
+            <field><name>PDR</name><bitOffset>16</bitOffset><bitWidth>16</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>PODR</name><alternateRegister>PCNTR</alternateRegister>
+          <addressOffset>0x10</addressOffset><size>16</size>
+          <fields>
+            <field><name>PODR</name><bitOffset>0</bitOffset><bitWidth>16</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>PDR</name><alternateRegister>PCNTR</alternateRegister>
+          <addressOffset>0x12</addressOffset><size>16</size>
+          <fields>
+            <field><name>PDR</name><bitOffset>0</bitOffset><bitWidth>16</bitWidth></field>
+          </fields>
+        </register>
+        <!-- U5: alternate clusters of different sizes, followed by a register -->
+        <cluster>
+          <name>MODE0</name>
+          <description>counter mode</description>
+          <addressOffset>0x20</addressOffset>
+        <register>
+          <name>CTRL</name>
+          <addressOffset>0x00</addressOffset><size>16</size>
+          <fields>
+            <field><name>ENABLE</name><bitOffset>1</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>MODE</name><bitOffset>2</bitOffset><bitWidth>2</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>COUNT</name>
+          <addressOffset>0x04</addressOffset>
+          <fields>
+            <field><name>COUNT</name><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        </cluster>
+        <cluster>
+          <name>MODE1</name>
+          <description>clock mode</description>
+          <alternateCluster>MODE0</alternateCluster>
+          <addressOffset>0x20</addressOffset>
+        <register>
+          <name>CTRL</name>
+          <addressOffset>0x00</addressOffset><size>16</size>
+          <fields>
+            <field><name>ENABLE</name><bitOffset>1</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>MODE</name><bitOffset>2</bitOffset><bitWidth>2</bitWidth></field>
+            <field><name>CLKREP</name><bitOffset>6</bitOffset><bitWidth>1</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>PER</name>
+          <addressOffset>0x02</addressOffset><size>16</size>
+          <fields>
+            <field><name>PER</name><bitOffset>0</bitOffset><bitWidth>16</bitWidth></field>
+          </fields>
+        </register>
+        </cluster>
+        <register>
+          <name>NEXT</name>
+          <addressOffset>0x28</addressOffset>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <!-- U7: a byte view of a word's upper byte, named like the word (undeclared overlap) -->
+        <register>
+          <name>CTRL</name>
+          <addressOffset>0x2C</addressOffset>
+          <fields>
+            <field><name>EN</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>TOT</name><bitOffset>30</bitOffset><bitWidth>2</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>CTRLHU</name>
+          <addressOffset>0x2F</addressOffset>
+          <size>8</size>
+          <fields>
+            <field><name>TOT</name><bitOffset>6</bitOffset><bitWidth>2</bitWidth></field>
+          </fields>
+        </register>
+        <!-- U8: the same, without a common name -->
+        <register>
+          <name>MISC</name>
+          <addressOffset>0x30</addressOffset>
+          <fields>
+            <field><name>FLAGS</name><bitOffset>16</bitOffset><bitWidth>8</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>FLAGB</name>
+          <addressOffset>0x32</addressOffset>
+          <size>8</size>
+          <fields>
+            <field><name>FLAGS</name><bitOffset>0</bitOffset><bitWidth>8</bitWidth></field>
+          </fields>
+        </register>
+        <!-- U9: U1 with a oneToClear field in the write view: the masks differ, a union -->
+        <register>
+          <name>ACK_RD</name><access>read-only</access>
+          <addressOffset>0x34</addressOffset>
+          <fields>
+            <field><name>PENDING</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ACK_WR</name><alternateRegister>ACK_RD</alternateRegister><access>write-only</access>
+          <addressOffset>0x34</addressOffset>
+          <fields>
+            <field><name>PENDING</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+          </fields>
+        </register>
+        <!-- U10: views without a common prefix -->
+        <register>
+          <name>MODE_A</name>
+          <addressOffset>0x38</addressOffset>
+          <resetValue>0</resetValue>
+          <fields>
+            <field><name>A</name><bitOffset>0</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>CFG_B</name><alternateRegister>MODE_A</alternateRegister>
+          <addressOffset>0x38</addressOffset>
+          <resetValue>0</resetValue>
+          <fields>
+            <field><name>B</name><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <!-- U11: views with a common prefix and a field of equal range -->
+        <register>
+          <name>CCMR1_Output</name>
+          <addressOffset>0x3C</addressOffset>
+          <fields>
+            <field><name>CC1S</name><bitOffset>0</bitOffset><bitWidth>2</bitWidth></field>
+            <field><name>OC1M</name><bitOffset>4</bitOffset><bitWidth>3</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>CCMR1_Input</name><alternateRegister>CCMR1_Output</alternateRegister>
+          <addressOffset>0x3C</addressOffset>
+          <fields>
+            <field><name>CC1S</name><bitOffset>0</bitOffset><bitWidth>2</bitWidth></field>
+            <field><name>IC1F</name><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+      </registers>
+    </peripheral>
+    <!-- enumerated values (with enums enabled) and write action inference (E1 to E3) -->
+    <peripheral>
+      <name>EVT</name>
+      <description>Enumerated values</description>
+      <baseAddress>0x50001000</baseAddress>
+      <addressBlock><offset>0</offset><size>0x100</size><usage>registers</usage></addressBlock>
+      <registers>
+        <register>
+          <name>INTENCLR</name>
+          <addressOffset>0x00</addressOffset>
+          <fields>
+            <!-- E1/E2: read and write sets, the write set is a Clear action -->
+            <field><name>HFCLKSTARTED</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth><enumeratedValues><usage>read</usage><enumeratedValue><name>Disabled</name><value>0</value></enumeratedValue><enumeratedValue><name>Enabled</name><value>1</value></enumeratedValue></enumeratedValues><enumeratedValues><usage>write</usage><enumeratedValue><name>Clear</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <!-- E3: a single write value, but not an action -->
+            <field><name>TRIG</name><bitOffset>1</bitOffset><bitWidth>1</bitWidth><enumeratedValues><usage>read</usage><enumeratedValue><name>Disabled</name><value>0</value></enumeratedValue><enumeratedValue><name>Enabled</name><value>1</value></enumeratedValue></enumeratedValues><enumeratedValues><usage>write</usage><enumeratedValue><name>Trigger</name><value>1</value></enumeratedValue></enumeratedValues></field>
+          </fields>
+        </register>
+        <register>
+          <name>CTRL</name>
+          <addressOffset>0x04</addressOffset>
+          <fields>
+            <!-- boolean pair: bool -->
+            <field><name>EN</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>Disabled</name><value>0</value></enumeratedValue><enumeratedValue><name>Enabled</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <!-- inverted pair: enum -->
+            <field><name>INV</name><bitOffset>1</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>Enabled</name><value>0</value></enumeratedValue><enumeratedValue><name>Disabled</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <!-- negation: bool -->
+            <field><name>LCK</name><bitOffset>2</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>Unlocked</name><value>0</value></enumeratedValue><enumeratedValue><name>Locked</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <!-- other meaning: enum -->
+            <field><name>LEVEL</name><bitOffset>3</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>Low</name><value>0</value></enumeratedValue><enumeratedValue><name>High</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <!-- field and value prefixes are stripped -->
+            <field><name>MODE</name><bitOffset>4</bitOffset><bitWidth>2</bitWidth><enumeratedValues><enumeratedValue><name>MODE_0_Single</name><value>0</value></enumeratedValue><enumeratedValue><name>MODE_1_Continuous</name><value>1</value></enumeratedValue><enumeratedValue><name>MODE_2_Scan</name><value>2</value></enumeratedValue></enumeratedValues></field>
+            <!-- number-only: no enum, descriptions in a comment -->
+            <field><name>DIV</name><bitOffset>8</bitOffset><bitWidth>2</bitWidth><enumeratedValues><enumeratedValue><name>B_0x0</name><description>divide by 1</description><value>0</value></enumeratedValue><enumeratedValue><name>B_0x1</name><description>divide by 2</description><value>1</value></enumeratedValue><enumeratedValue><name>B_0x2</name><description>divide by 4</description><value>2</value></enumeratedValue></enumeratedValues></field>
+            <!-- names starting with a digit -->
+            <field><name>VOLT</name><bitOffset>12</bitOffset><bitWidth>2</bitWidth><enumeratedValues><enumeratedValue><name>1V8</name><value>0</value></enumeratedValue><enumeratedValue><name>3V3</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <!-- trailing index: RUN0 and RUN1 share run_e -->
+            <field><name>RUN0</name><bitOffset>16</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>Stop</name><value>0</value></enumeratedValue><enumeratedValue><name>Run</name><value>1</value></enumeratedValue></enumeratedValues></field>
+          </fields>
+        </register>
+        <register>
+          <name>CTRL2</name>
+          <addressOffset>0x08</addressOffset>
+          <fields>
+            <field><name>RUN1</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>Stop</name><value>0</value></enumeratedValue><enumeratedValue><name>Run</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <!-- MODE with another value set: named after the register -->
+            <field><name>MODE</name><bitOffset>4</bitOffset><bitWidth>2</bitWidth><enumeratedValues><enumeratedValue><name>FAST</name><value>0</value></enumeratedValue><enumeratedValue><name>SLOW</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <!-- an enumerator named like a field: no using enum for ctrl2_mode_e -->
+            <field><name>FAST</name><bitOffset>6</bitOffset><bitWidth>1</bitWidth></field>
+            <!-- the value set of LEVEL: an alias -->
+            <field><name>TXEN</name><bitOffset>8</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>Low</name><value>0</value></enumeratedValue><enumeratedValue><name>High</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <!-- enumerators shared with level_e: no using enum for either -->
+            <field><name>RXEN</name><bitOffset>9</bitOffset><bitWidth>2</bitWidth><enumeratedValues><enumeratedValue><name>Low</name><value>0</value></enumeratedValue><enumeratedValue><name>High</name><value>1</value></enumeratedValue><enumeratedValue><name>Float</name><value>2</value></enumeratedValue></enumeratedValues></field>
+          </fields>
+        </register>
+        <register>
+          <name>PINS</name>
+          <addressOffset>0x0c</addressOffset>
+          <fields>
+            <!-- set items with identical enums: a set of the enum -->
+            <field><name>PIN0</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>Low</name><value>0</value></enumeratedValue><enumeratedValue><name>High</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <field><name>PIN1</name><bitOffset>1</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>Low</name><value>0</value></enumeratedValue><enumeratedValue><name>High</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <field><name>PIN2</name><bitOffset>2</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>Low</name><value>0</value></enumeratedValue><enumeratedValue><name>High</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <field><name>PIN3</name><bitOffset>3</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>Low</name><value>0</value></enumeratedValue><enumeratedValue><name>High</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <!-- only some items have one: a set of the integer type -->
+            <field><name>TRAPE0</name><bitOffset>4</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>Masked</name><value>0</value></enumeratedValue><enumeratedValue><name>Active</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <field><name>TRAPE1</name><bitOffset>5</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>TRAPE2</name><bitOffset>6</bitOffset><bitWidth>1</bitWidth></field>
+            <!-- different enums: not merged -->
+            <field><name>EVACT0</name><bitOffset>8</bitOffset><bitWidth>2</bitWidth><enumeratedValues><enumeratedValue><name>COUNT</name><value>0</value></enumeratedValue><enumeratedValue><name>START</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <field><name>EVACT1</name><bitOffset>10</bitOffset><bitWidth>2</bitWidth><enumeratedValues><enumeratedValue><name>DEC</name><value>0</value></enumeratedValue><enumeratedValue><name>DIR</name><value>1</value></enumeratedValue></enumeratedValues></field>
+          </fields>
+        </register>
+        <!-- single enumerators (S1 to S6): no enum -->
+        <register>
+          <name>SINGLE</name>
+          <addressOffset>0x10</addressOffset>
+          <fields>
+            <!-- S1: a readable bit: bool, the enumerator in a comment -->
+            <field><name>RST</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>Reset</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <!-- S2: a write-only bit named like an action: inferred write action -->
+            <field><name>FLUSH</name><bitOffset>1</bitOffset><bitWidth>1</bitWidth><access>write-only</access><enumeratedValues><enumeratedValue><name>Clear</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <!-- S3: a readable bit named like an action: a setting, not inferred -->
+            <field><name>MODE</name><bitOffset>2</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>Set</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <!-- S4: a multi-bit field: a named constant -->
+            <field><name>KEY</name><bitOffset>8</bitOffset><bitWidth>8</bitWidth><access>write-only</access><enumeratedValues><enumeratedValue><name>PASSWD</name><value>0xA5</value></enumeratedValue></enumeratedValues></field>
+            <!-- S5: the constant name is taken by a field: a comment -->
+            <field><name>SEL</name><bitOffset>16</bitOffset><bitWidth>3</bitWidth><enumeratedValues><enumeratedValue><name>NONE</name><value>0</value></enumeratedValue></enumeratedValues></field>
+            <field><name>SEL_NONE</name><bitOffset>19</bitOffset><bitWidth>1</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>SETR</name>
+          <addressOffset>0x14</addressOffset>
+          <access>write-only</access>
+          <fields>
+            <!-- S6: set items with the same single enumerator: a set, inferred write action -->
+            <field><name>BS0</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>Set</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <field><name>BS1</name><bitOffset>1</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>Set</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <field><name>BS2</name><bitOffset>2</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>Set</name><value>1</value></enumeratedValue></enumeratedValues></field>
+          </fields>
+        </register>
+        <register>
+          <name>MIXR</name>
+          <addressOffset>0x18</addressOffset>
+          <fields>
+            <!-- S7: only some items have a single enumerator: a set, the items in the comment -->
+            <field><name>RDY0</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>Ready</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <field><name>RDY1</name><bitOffset>1</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>RDY2</name><bitOffset>2</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>Ready</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <!-- multi-bit items: no constant for some items only -->
+            <field><name>LVL0</name><bitOffset>4</bitOffset><bitWidth>2</bitWidth><enumeratedValues><enumeratedValue><name>NONE</name><value>0</value></enumeratedValue></enumeratedValues></field>
+            <field><name>LVL1</name><bitOffset>6</bitOffset><bitWidth>2</bitWidth></field>
+            <!-- S8: different single enumerators: not merged -->
+            <field><name>PWR0</name><bitOffset>8</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>On</name><value>1</value></enumeratedValue></enumeratedValues></field>
+            <field><name>PWR1</name><bitOffset>9</bitOffset><bitWidth>1</bitWidth><enumeratedValues><enumeratedValue><name>Off</name><value>1</value></enumeratedValue></enumeratedValues></field>
+          </fields>
+        </register>
+      </registers>
+    </peripheral>
+    <!-- register sizes that aren't 8, 16, 32 or 64 bits: rounded up, or skipped -->
+    <peripheral>
+      <name>SIZ</name>
+      <description>Register sizes</description>
+      <baseAddress>0x50002000</baseAddress>
+      <addressBlock><offset>0</offset><size>0x100</size><usage>registers</usage></addressBlock>
+      <registers>
+        <!-- rounded up to 32 bits -->
+        <register>
+          <name>CNT24</name>
+          <addressOffset>0x00</addressOffset><size>24</size>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>24</bitWidth></field>
+          </fields>
+        </register>
+        <!-- 32 bits would overlap TAG: skipped -->
+        <register>
+          <name>ODD24</name>
+          <addressOffset>0x04</addressOffset><size>24</size>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>24</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>TAG</name>
+          <addressOffset>0x07</addressOffset><size>8</size>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>8</bitWidth></field>
+          </fields>
+        </register>
+        <!-- rounded up to 16 bits -->
+        <register>
+          <name>CNT12</name>
+          <addressOffset>0x08</addressOffset><size>12</size>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>12</bitWidth></field>
+          </fields>
+        </register>
+        <!-- 16 bits would be misaligned: skipped -->
+        <register>
+          <name>MIS12</name>
+          <addressOffset>0x0B</addressOffset><size>12</size>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>12</bitWidth></field>
+          </fields>
+        </register>
+        <!-- wider than 64 bits: skipped -->
+        <register>
+          <name>WIDE</name>
+          <addressOffset>0x10</addressOffset><size>96</size>
+        </register>
+        <register>
+          <name>LAST</name>
+          <addressOffset>0x1C</addressOffset>
+          <fields>
+            <field><name>VALUE</name><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+      </registers>
+    </peripheral>
+    <!-- bit field spans across registers (outside of the bit-band region) -->
+    <peripheral>
+      <name>SPN</name>
+      <description>Bit field spans</description>
+      <baseAddress>0x50003000</baseAddress>
+      <addressBlock><offset>0</offset><size>0x100</size><usage>registers</usage></addressBlock>
+      <registers>
+        <!-- S1: items named after their register: the span is named after the array -->
+        <register>
+          <name>AFRL</name>
+          <addressOffset>0x00</addressOffset>
+          <fields>
+            <field><name>AFRL0</name><bitOffset>0</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>AFRL1</name><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>AFRL2</name><bitOffset>8</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>AFRL3</name><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>AFRL4</name><bitOffset>16</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>AFRL5</name><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>AFRL6</name><bitOffset>24</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>AFRL7</name><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>AFRH</name>
+          <addressOffset>0x04</addressOffset>
+          <fields>
+            <field><name>AFRH8</name><bitOffset>0</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>AFRH9</name><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>AFRH10</name><bitOffset>8</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>AFRH11</name><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>AFRH12</name><bitOffset>16</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>AFRH13</name><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>AFRH14</name><bitOffset>24</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>AFRH15</name><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <!-- S2: 4 items per register, the upper bits are reserved -->
+        <register>
+          <name>EXTICR1</name>
+          <addressOffset>0x08</addressOffset>
+          <resetValue>0</resetValue>
+          <fields>
+            <field><name>EXTI0</name><bitOffset>0</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>EXTI1</name><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>EXTI2</name><bitOffset>8</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>EXTI3</name><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>EXTICR2</name>
+          <addressOffset>0x0c</addressOffset>
+          <resetValue>0</resetValue>
+          <fields>
+            <field><name>EXTI4</name><bitOffset>0</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>EXTI5</name><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>EXTI6</name><bitOffset>8</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>EXTI7</name><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>EXTICR3</name>
+          <addressOffset>0x10</addressOffset>
+          <resetValue>0</resetValue>
+          <fields>
+            <field><name>EXTI8</name><bitOffset>0</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>EXTI9</name><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>EXTI10</name><bitOffset>8</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>EXTI11</name><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>EXTICR4</name>
+          <addressOffset>0x14</addressOffset>
+          <resetValue>0</resetValue>
+          <fields>
+            <field><name>EXTI12</name><bitOffset>0</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>EXTI13</name><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>EXTI14</name><bitOffset>8</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>EXTI15</name><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <!-- S3: descending registers, a shorter last register, and a field of one register -->
+        <register>
+          <name>SQR1</name>
+          <addressOffset>0x18</addressOffset>
+          <fields>
+            <field><name>SQ12</name><bitOffset>0</bitOffset><bitWidth>5</bitWidth></field>
+            <field><name>SQ13</name><bitOffset>5</bitOffset><bitWidth>5</bitWidth></field>
+            <field><name>L</name><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>SQR2</name>
+          <addressOffset>0x1c</addressOffset>
+          <fields>
+            <field><name>SQ6</name><bitOffset>0</bitOffset><bitWidth>5</bitWidth></field>
+            <field><name>SQ7</name><bitOffset>5</bitOffset><bitWidth>5</bitWidth></field>
+            <field><name>SQ8</name><bitOffset>10</bitOffset><bitWidth>5</bitWidth></field>
+            <field><name>SQ9</name><bitOffset>15</bitOffset><bitWidth>5</bitWidth></field>
+            <field><name>SQ10</name><bitOffset>20</bitOffset><bitWidth>5</bitWidth></field>
+            <field><name>SQ11</name><bitOffset>25</bitOffset><bitWidth>5</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>SQR3</name>
+          <addressOffset>0x20</addressOffset>
+          <fields>
+            <field><name>SQ0</name><bitOffset>0</bitOffset><bitWidth>5</bitWidth></field>
+            <field><name>SQ1</name><bitOffset>5</bitOffset><bitWidth>5</bitWidth></field>
+            <field><name>SQ2</name><bitOffset>10</bitOffset><bitWidth>5</bitWidth></field>
+            <field><name>SQ3</name><bitOffset>15</bitOffset><bitWidth>5</bitWidth></field>
+            <field><name>SQ4</name><bitOffset>20</bitOffset><bitWidth>5</bitWidth></field>
+            <field><name>SQ5</name><bitOffset>25</bitOffset><bitWidth>5</bitWidth></field>
+          </fields>
+        </register>
+        <!-- S4: items with a stride, and a field of every register: the element type -->
+        <register>
+          <name>FREQA</name>
+          <addressOffset>0x24</addressOffset>
+          <resetValue>0</resetValue>
+          <fields>
+            <field><name>DS0</name><bitOffset>0</bitOffset><bitWidth>3</bitWidth></field>
+            <field><name>DS1</name><bitOffset>4</bitOffset><bitWidth>3</bitWidth></field>
+            <field><name>DS2</name><bitOffset>8</bitOffset><bitWidth>3</bitWidth></field>
+            <field><name>DS3</name><bitOffset>12</bitOffset><bitWidth>3</bitWidth></field>
+            <field><name>PASSWD</name><bitOffset>16</bitOffset><bitWidth>16</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>FREQB</name>
+          <addressOffset>0x28</addressOffset>
+          <resetValue>0</resetValue>
+          <fields>
+            <field><name>DS4</name><bitOffset>0</bitOffset><bitWidth>3</bitWidth></field>
+            <field><name>DS5</name><bitOffset>4</bitOffset><bitWidth>3</bitWidth></field>
+            <field><name>DS6</name><bitOffset>8</bitOffset><bitWidth>3</bitWidth></field>
+            <field><name>DS7</name><bitOffset>12</bitOffset><bitWidth>3</bitWidth></field>
+            <field><name>PASSWD</name><bitOffset>16</bitOffset><bitWidth>16</bitWidth></field>
+          </fields>
+        </register>
+        <!-- S5: write-1-to-clear items, and a write-1-to-clear field of one register -->
+        <register>
+          <name>IFR0</name>
+          <addressOffset>0x2c</addressOffset>
+          <fields>
+            <field><name>IF0</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+            <field><name>IF1</name><bitOffset>1</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+            <field><name>IF2</name><bitOffset>2</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+            <field><name>IF3</name><bitOffset>3</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+            <field><name>IF4</name><bitOffset>4</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+            <field><name>IF5</name><bitOffset>5</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+            <field><name>IF6</name><bitOffset>6</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+            <field><name>IF7</name><bitOffset>7</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+          </fields>
+        </register>
+        <register>
+          <name>IFR1</name>
+          <addressOffset>0x30</addressOffset>
+          <fields>
+            <field><name>IF8</name><bitOffset>0</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+            <field><name>IF9</name><bitOffset>1</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+            <field><name>IF10</name><bitOffset>2</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+            <field><name>IF11</name><bitOffset>3</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+            <field><name>IF12</name><bitOffset>4</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+            <field><name>IF13</name><bitOffset>5</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+            <field><name>IF14</name><bitOffset>6</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+            <field><name>IF15</name><bitOffset>7</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+            <field><name>OVR</name><bitOffset>31</bitOffset><bitWidth>1</bitWidth><modifiedWriteValues>oneToClear</modifiedWriteValues></field>
+          </fields>
+        </register>
+        <!-- S6: not merged: the indexes start at 1 -->
+        <register>
+          <name>CCR1</name>
+          <addressOffset>0x34</addressOffset>
+          <fields>
+            <field><name>OC1M</name><bitOffset>0</bitOffset><bitWidth>3</bitWidth></field>
+            <field><name>OC2M</name><bitOffset>8</bitOffset><bitWidth>3</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>CCR2</name>
+          <addressOffset>0x38</addressOffset>
+          <fields>
+            <field><name>OC3M</name><bitOffset>0</bitOffset><bitWidth>3</bitWidth></field>
+            <field><name>OC4M</name><bitOffset>8</bitOffset><bitWidth>3</bitWidth></field>
+          </fields>
+        </register>
+      </registers>
+    </peripheral>
+  </peripherals>
+</device>

@@ -1,5 +1,5 @@
 .build*
-build*
+build/*
 
 # Prerequisites
 *.d
@@ -35,3 +35,4 @@ build*
 *.app
 
 .vs/
+__pycache__
