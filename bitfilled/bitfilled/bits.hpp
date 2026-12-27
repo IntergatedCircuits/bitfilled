@@ -160,6 +160,11 @@ struct regbitfield
     // only the owner class may copy the descriptor, as part of copying itself
     friend detail::owner_of<TOps>::type;
     explicit constexpr regbitfield(const regbitfield&) = default;
+    // fields that can't be copied by value are skipped when the owner is copy assigned,
+    // the owner's storage copy carries their bits
+    regbitfield& operator=(const regbitfield&)
+        requires(!is_readwrite<access_rights>)
+    = default;
 
   public:
     using value_type = T;
@@ -192,9 +197,6 @@ struct regbitfield
     regbitfield(regbitfield&) = delete;
     regbitfield(regbitfield&&) = delete;
     regbitfield& operator=(regbitfield&&) = delete;
-    regbitfield& operator=(const regbitfield&)
-        requires(!is_readwrite<access_rights>)
-    = delete;
 
     BITFILLED_ASSIGN_RETURN_DECL(auto)
     operator=(T other)
@@ -332,6 +334,11 @@ struct regbitfieldset
     // only the owner class may copy the descriptor, as part of copying itself
     friend detail::owner_of<TOps>::type;
     explicit constexpr regbitfieldset(const regbitfieldset&) = default;
+    // sets that can't be copied by value are skipped when the owner is copy assigned,
+    // the owner's storage copy carries their bits
+    regbitfieldset& operator=(const regbitfieldset&)
+        requires(!is_readwrite<access_rights>)
+    = default;
 
   public:
     using value_type = T;
@@ -350,9 +357,6 @@ struct regbitfieldset
     regbitfieldset(regbitfieldset&) = delete;
     regbitfieldset(regbitfieldset&&) = delete;
     regbitfieldset& operator=(regbitfieldset&&) = delete;
-    regbitfieldset& operator=(const regbitfieldset&)
-        requires(!is_readwrite<access_rights>)
-    = delete;
 
   private:
     static constexpr std::size_t total_bits = ITEM_COUNT * ITEM_SIZE;

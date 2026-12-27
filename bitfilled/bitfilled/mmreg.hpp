@@ -157,18 +157,30 @@ struct mmreg
     }
     // clang-format on
 
+    // readable registers can be copied, e.g. into a (non-volatile) RAM snapshot,
+    // write-only registers can't be read for a copy
     constexpr mmreg(const mmreg&)
-        requires(!is_readwrite<ACCESS>)
+        requires(!is_readable<ACCESS>)
     = delete;
     constexpr mmreg& operator=(const mmreg&)
-        requires(!is_readwrite<ACCESS>)
+        requires(!is_readable<ACCESS>)
     = delete;
     constexpr mmreg(const mmreg&)
-        requires(is_readwrite<ACCESS>)
+        requires(is_readable<ACCESS>)
     = default;
     constexpr mmreg& operator=(const mmreg&)
-        requires(is_readwrite<ACCESS>)
+        requires(is_readable<ACCESS>)
     = default;
+
+    /// @brief  Takes a snapshot of a read-only register in a single read, so that its fields
+    ///         can be read without further side effects (e.g. SVD readAction).
+    ///         Read-write registers do the same through the integer assignment.
+    constexpr mmreg& operator=(const volatile mmreg& other)
+        requires(is_readonly<ACCESS>)
+    {
+        raw = other.raw;
+        return *this;
+    }
 
     BITFILLED_OPS_FORWARDING
 };

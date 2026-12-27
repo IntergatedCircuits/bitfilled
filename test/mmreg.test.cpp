@@ -100,9 +100,20 @@ static_assert(
         const rw_reg copy{original};
         return copy == 0x10003;
     }());
-// read-only and write-only registers can't be copied (regardless of their fields)
-static_assert(sizeof(r_reg) == sizeof(std::uint32_t) and not std::is_copy_constructible_v<r_reg>);
+// readable registers can be copied into RAM snapshots, write-only registers can't be copied
+static_assert(sizeof(r_reg) == sizeof(std::uint32_t) and std::is_copy_constructible_v<r_reg>);
 static_assert(sizeof(w_reg) == sizeof(std::uint32_t) and not std::is_copy_constructible_v<w_reg>);
+static_assert(not std::is_copy_assignable_v<w_reg>);
+static_assert(bitfilled_test::passive_owner<r_reg>);
+// read-only fields don't prevent copy assigning their owner, the storage copy carries their bits
+static_assert(std::is_copy_assignable_v<rw_reg> and std::is_copy_assignable_v<r_reg>);
+// a read-only register is snapshotted from the volatile register, but never written
+static_assert(std::is_assignable_v<r_reg&, volatile r_reg&>);
+static_assert(not std::is_assignable_v<volatile r_reg&, const r_reg&>);
+static_assert(not std::is_assignable_v<volatile r_reg&, volatile r_reg&>);
+// the owner's copy assignment of read-only fields isn't available field by field
+static_assert(not BF_TEST_VALID(rw_reg, self.COUNTFLAG = self.COUNTFLAG));
+static_assert(not BF_TEST_VALID(r_reg, self.STATES = self.STATES));
 
 static_assert(StatelessField<decltype(rw_reg::COUNTFLAG)>);
 static_assert(StatelessField<decltype(rw_reg::LINES)>);
