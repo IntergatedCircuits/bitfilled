@@ -7,8 +7,8 @@
 
 The result is published on the gh-pages branch (.github/workflows/gh-pages.yml), where Compiler
 Explorer can include it by URL, and compiled by the tests (test/CMakeLists.txt), so a header that
-doesn't amalgamate cleanly fails CI before it is published. bitfield_traits.hpp isn't
-included, as bitfilled.hpp doesn't include it either.
+doesn't amalgamate cleanly fails CI before it is published. bitfield_traits.hpp is a separate
+library, and isn't included.
 """
 
 import argparse

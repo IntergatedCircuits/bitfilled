@@ -13,19 +13,23 @@ include(GNUInstallDirs)
 add_library(${PROJECT_NAME} INTERFACE)
 add_library(${PROJECT_NAME}::${PROJECT_NAME} ALIAS ${PROJECT_NAME})
 add_subdirectory(${PROJECT_NAME})
+add_subdirectory(bitfield_traits)
 
-# installs the headers and a CMake package, which provides the target bitfilled::bitfilled:
-# find_package(bitfilled CONFIG REQUIRED)
+# installs the headers and a CMake package, which provides the targets bitfilled::bitfilled and
+# bitfilled::bitfield_traits: find_package(bitfilled CONFIG REQUIRED)
 option(BITFILLED_INSTALL "Generate the install target" ${PROJECT_IS_TOP_LEVEL})
 if(BITFILLED_INSTALL)
     include(CMakePackageConfigHelpers)
     set(BITFILLED_CMAKE_DIR ${CMAKE_INSTALL_DATADIR}/cmake/${PROJECT_NAME})
 
-    install(TARGETS ${PROJECT_NAME} EXPORT ${PROJECT_NAME}Targets)
+    install(TARGETS ${PROJECT_NAME} bitfield_traits EXPORT ${PROJECT_NAME}Targets)
     # the headers keep their include paths: <bitfilled.hpp>, <bitfilled/bits.hpp>, ...
     install(DIRECTORY ${PROJECT_NAME}/
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${PROJECT_NAME}
         FILES_MATCHING PATTERN "*.hpp"
+    )
+    install(FILES bitfield_traits/bitfield_traits.hpp
+        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/bitfield_traits
     )
     # header-only, without dependencies: the exported targets are the whole package configuration
     install(EXPORT ${PROJECT_NAME}Targets

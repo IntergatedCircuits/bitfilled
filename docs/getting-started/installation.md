@@ -6,7 +6,8 @@ in `bitfilled/` (see [headers](../reference/headers.md)).
 
 ## CMake
 
-The library target is `bitfilled::bitfilled`.
+The library target is `bitfilled::bitfilled`. A second, independent target,
+`bitfilled::bitfield_traits`, provides [`bitfield_traits.hpp`](../users-guide/bitfield-traits.md).
 
 ### FetchContent
 
@@ -83,7 +84,7 @@ pip install -r tools/requirements-single-header.txt
 tools/single_header.py -o bitfilled.hpp
 ```
 
-The single header doesn't contain `bitfield_traits.hpp`.
+The single header doesn't contain `bitfield_traits.hpp`, which is independent of the library.
 
 ## Zephyr
 

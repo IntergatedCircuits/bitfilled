@@ -38,6 +38,7 @@ masks.
 | [Register arrays and spans](users-guide/register-arrays.md) | field arrays that continue in the next register |
 | [Bit field operations](users-guide/operations.md) | `bf_ops`, `bf_mmr_ops`, bit-banding, custom operations |
 | [Run-time bit ranges](users-guide/runtime-bits.md) | `get_bits` / `set_bits` on byte spans |
+| [Standard bit field traits](users-guide/bitfield-traits.md) | `bitfield_traits.hpp`: how your compiler lays out standard bit fields |
 | [Theory of operation](users-guide/theory-of-operation.md) | how an empty member reads and writes its owner's storage |
 
 ## SVD generator

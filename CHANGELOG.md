@@ -13,11 +13,17 @@ version may break the API, from 1.0 on the versions follow [Semantic Versioning]
 - **Breaking:** custom bit field operations must satisfy the `FieldOps` concept, i.e. define `int_type`
   and `storage_bits()`, and their policy `OpsPolicy`, i.e. a `bitfield_ops<T, ACCESS>` template.
   Operations derived from `bitfilled::base::bitfield_ops` already do.
+- **Breaking:** `bitfield_traits.hpp` is a separate library, link `bitfilled::bitfield_traits` to
+  include it. It measures the layout of standard bit fields in more detail:
+  `fields_cross_units<T>` replaces `is_straddled` (with the opposite meaning), and `endianness` is a
+  constant expression with every compiler.
 
 ### Removed
 
 - **Breaking:** bit fields can't be constructed from a value, so owners can't be initialized with
   designated initializers (`owner{.field = 1}`). Use `bitfilled::builder`.
+- **Breaking:** the bit field traits `has_padding_field`, which the standard guarantees, and
+  `overflow_wraps`.
 
 ## [0.1.0] - 2026-12-27
 

@@ -22,8 +22,8 @@ included on their own; each one compiles alone (the tests check that).
 | `bitfilled/macros.hpp` | the [macros](macros.md) |
 | `bitfilled/version.hpp` | `BITFILLED_VERSION`, `BITFILLED_VERSION_MAJOR`, `_MINOR`, `_PATCH` |
 
-`bitfield_traits.hpp` isn't included by `bitfilled.hpp`. It has compile-time traits of the layout that
-the compiler gives to standard bit fields.
+The independent `bitfield_traits/bitfield_traits.hpp` (target `bitfilled::bitfield_traits`) is
+described on [its own page](../users-guide/bitfield-traits.md).
 
 ## Utilities
 

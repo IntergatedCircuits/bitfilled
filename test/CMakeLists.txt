@@ -6,6 +6,7 @@ add_library(${PROJECT_NAME}-build-test OBJECT main.cpp)
 add_executable(${PROJECT_NAME}-test)
 target_sources(${PROJECT_NAME}-test
     PRIVATE
+        bitfield_traits.test.cpp
         bytes.test.cpp
         concepts.test.cpp
         integer.test.cpp
@@ -24,6 +25,7 @@ set_source_files_properties(version.test.cpp PROPERTIES COMPILE_DEFINITIONS
 target_link_libraries(${PROJECT_NAME}-build-test
     PUBLIC
         ${PROJECT_NAME}
+        bitfield_traits
 )
 target_link_libraries(${PROJECT_NAME}-test
     PRIVATE
@@ -103,7 +105,7 @@ if(BITFILLED_COVERAGE)
     add_coverage_report(${PROJECT_NAME}-coverage
         TARGETS ${PROJECT_NAME}-test ${PROJECT_NAME}-index-check-test
         TESTS ${PROJECT_NAME}-test ${PROJECT_NAME}-index-check-test
-        FILTERS ${HEADER_ROOT}/
+        FILTERS ${HEADER_ROOT}/ ${PROJECT_SOURCE_DIR}/bitfield_traits/
         OUTPUT_DIR ${CMAKE_BINARY_DIR}/coverage
     )
 endif()

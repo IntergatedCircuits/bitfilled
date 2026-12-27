@@ -32,7 +32,8 @@ What changes:
 - **The positions are explicit and absolute.** The standard leaves the allocation order, the
   packing and the alignment of bit fields to the implementation, so the same struct has different
   layouts with different compilers (MSVC vs GCC) and targets (little vs big endian). A bitfilled
-  field is at the bits it names, everywhere.
+  field is at the bits it names, everywhere. The
+  [standard bit field traits](../users-guide/bitfield-traits.md) show what your compiler does.
 - **Fields can be typed.** A field's value type can be `bool`, any integer type, or an enumeration,
   independent of the storage type.
 - **Arrays of fields.** `bits[i]` indexes 1-bit items at run time. Standard bit fields can't form
