@@ -1,9 +1,10 @@
+#include <array>
 #include <bit>
+#include <utility>
 #include "bitfilled.hpp"
 #include "field_traits.hpp"
 #include <boost/ut.hpp>
 #include <type_traits>
-#include <utility>
 #ifdef __linux__
 #include <sys/mman.h>
 #endif
@@ -439,6 +440,17 @@ struct bitband_groups : bitfilled::mmreg<std::uint32_t, access::rw, test_bitband
     BF_MMREGGROUPS(bitband_channel, rw, 4, 8) CH;
 };
 static_assert(sizeof(bitband_groups) == sizeof(std::uint32_t));
+// bit field spans and group arrays spanning registers use the bit-band ops of their registers,
+// with the alias of the register that holds the item
+struct bitband_span
+    : bitfilled::mmreg_array<bitfilled::mmreg<std::uint32_t, access::rw, test_bitband>, 2>
+{
+    BF_COPY_SUPERCLASS(bitband_span)
+    BF_MMREGBITSPAN(bool, rw, 1, 16, 4, 8) LINES;
+    BF_MMREGGROUPS(bitband_channel, rw, 6, 4, 3) CH; // EN at bits 0, 4, 8 of each register
+    BF_MMREGBITS_AT(bool, rw, 1, 31) LAST;           // a field of register 1 only
+};
+static_assert(sizeof(bitband_span) == 2 * sizeof(std::uint32_t));
 struct bitband_reg : bitfilled::mmreg<std::uint32_t, access::rw, test_bitband>
 {
     BF_COPY_SUPERCLASS(bitband_reg)
@@ -829,6 +841,25 @@ const suite<"mmreg"> mmreg = []
         groups.CH[index].MODE = 0x5U;
         expect(that % groups_storage == 0x0000'0A00U);
         expect(that % bitfilled_test::value_of(groups.CH[index].MODE) == 0x5U);
+
+        // single-bit span items and group fields use the alias of their register's bit
+        std::uint32_t span_storage[2]{};
+        auto& span = reinterpret_cast<volatile bitband_span&>(span_storage);
+        index = 10;
+        span.LINES[index] = true;
+        expect(that % alias_region::word(&span[1], 6) == 1U);
+        expect(that % alias_region::word(&span[0], 6) == 0U);
+        alias_region::word(&span[0], 11) = 1;
+        expect(that % bitfilled_test::value_of(span.LINES[7]) == true);
+        index = 4;
+        span.CH[index].EN = true;
+        expect(that % alias_region::word(&span[1], 4) == 1U);
+        span.CH[index].MODE = 0x3U;
+        expect(std::to_array(span_storage) == std::array<std::uint32_t, 2>{0, 0x0000'0060U});
+        // a field of one register uses the alias of its register's bit
+        span.LAST = true;
+        expect(that % alias_region::word(&span[1], 31) == 1U);
+        expect(that % alias_region::word(&span[0], 31) == 0U);
     };
 #endif
 };

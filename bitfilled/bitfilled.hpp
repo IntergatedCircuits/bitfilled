@@ -7,4 +7,5 @@
 #include "bitfilled/integer.hpp"
 #include "bitfilled/macros.hpp"
 #include "bitfilled/mmreg.hpp"
+#include "bitfilled/span.hpp"
 // IWYU pragma: end_exports

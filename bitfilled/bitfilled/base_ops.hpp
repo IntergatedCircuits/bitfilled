@@ -138,6 +138,22 @@ struct owner_of<TOps>
     using type = TOps::owner_type;
 };
 
+/// @return the number of the owner's storage bits before those that the bit field operations
+///         TOps access: 0, except for the fields of one register of a register array
+///         (see @ref reg_at_ops), which bounds the field ranges that can overlap
+template <typename TOps>
+consteval std::size_t storage_bit_base()
+{
+    if constexpr (requires { typename std::integral_constant<std::size_t, TOps::bit_base()>; })
+    {
+        return TOps::bit_base();
+    }
+    else
+    {
+        return 0;
+    }
+}
+
 /// @brief  Reports why a bit field isn't a @ref DefinableField, one cause at a time. The bit field
 ///         operations call it, as the descriptors' constraints aren't checked on MSVC.
 template <typename TVal, typename TOps, std::size_t FIRST_BIT, std::size_t LAST_BIT>

@@ -116,7 +116,7 @@ struct builder_t : public TOwner
     {
         using ops = TOwner::bf_ops;
         auto storage = ops::initial_value();
-        (inits.template apply<ops>(storage), ...);
+        (inits.apply(storage), ...);
         return storage;
     }
 

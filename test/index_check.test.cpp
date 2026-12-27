@@ -55,6 +55,13 @@ struct host_groups : bitfilled::host_integer<std::uint32_t>
     BF_OWNER(host_groups)
     BF_GROUPS(pair_group, 3, 8) G;
 };
+// register arrays: spans, group arrays spanning the registers, and the registers themselves
+struct mm_array : BF_MMREGARRAY(std::uint32_t, rw, 2)
+{
+    BF_OWNER(mm_array)
+    BF_MMREGBITSPAN(std::uint8_t, rw, 4, 12, 0, 8) NIBBLES;
+    BF_MMREGGROUPS(pair_group, rw, 5, 8, 3) G;
+};
 #endif
 
 /// @return the number of index check failures of the access
@@ -83,6 +90,15 @@ int main()
         expect(that % failures_of([&] { g.G[2].B[1] = true; }) == 0U);
         expect(that % failures_of([&] { [[maybe_unused]] bool v = g.G[2].B[1]; }) == 0U);
         expect(that % static_cast<std::uint32_t>(g) == 0x0005'0000U);
+
+        // the last item of a span, the last element of a group array spanning the registers,
+        // and the last register
+        mm_array a{};
+        expect(that % failures_of([&] { a.NIBBLES[11] = 5; }) == 0U);
+        expect(that % failures_of([&] { [[maybe_unused]] std::uint8_t v = a.NIBBLES[11]; }) == 0U);
+        expect(that % failures_of([&] { a.G[4].B[1] = true; }) == 0U);
+        expect(that % failures_of([&] { a[1] = a[1]; }) == 0U);
+        expect(that % static_cast<std::uint32_t>(a[1]) == 0x0000'5400U);
 #endif
     };
     "out of range indexes fail the check"_test = []
@@ -113,6 +129,14 @@ int main()
         expect(that % failures_of([&] { [[maybe_unused]] bool v = g.G[3].A; }) != 0U);
         expect(that % failures_of([&] { g.G[0].B[2] = true; }) == 1U);
         expect(that % failures_of([&] { [[maybe_unused]] bool v = g.G[0].B[2]; }) == 1U);
+
+        // spans check the item index (and then access a valid register)
+        std::uint32_t array_storage[2]{};
+        auto& a = reinterpret_cast<volatile mm_array&>(array_storage);
+        expect(that % failures_of([&] { a.NIBBLES[12] = 1; }) != 0U);
+        expect(that % failures_of([&] { [[maybe_unused]] std::uint8_t v = a.NIBBLES[12]; }) != 0U);
+        expect(that % failures_of([&] { a.G[5].A = true; }) != 0U);
+        expect(that % failures_of([&] { a.G[0].B[2] = true; }) == 1U);
 #endif
     };
 }

@@ -7,6 +7,7 @@
 #include "bitfilled/bits.hpp" // IWYU pragma: keep (the field types of the groups' macros)
 #include "bitfilled/concepts.hpp"
 #include "bitfilled/macros.hpp"
+#include "bitfilled/span_props.hpp"
 #include <type_traits>
 
 // On MSVC bit fields are `__declspec(property)` accessors of their owner, which can't be grouped.
@@ -54,7 +55,7 @@ struct group_index_data
 };
 
 template <template <typename> class TGroup, typename TOps, enum access ACCESS, std::size_t COUNT,
-          std::size_t STRIDE, typename TStorage>
+          std::size_t STRIDE, typename TStorage, std::size_t REG_ELEMS = COUNT>
 struct group_reference;
 
 /// @brief  The bit field operations of the fields of a group array element.
@@ -62,16 +63,21 @@ struct group_reference;
 ///          located at the address of the element's @ref group_reference proxy, which provides
 ///          the storage and the element index. The fields of the indexed element are accessed
 ///          as strided items of the storage, by the storage's own bit field operations.
+///          In a register array (@ref span_ops), the elements span the registers, REG_ELEMS
+///          elements per register: the fields of the indexed element are accessed as the items
+///          of a bit field span (@ref regbitfieldspan_props), so as strided items of a register.
 /// @tparam TOps: the bit field operations of the group array's owner
 /// @tparam TStorage: the group array descriptor, with the cv-qualifiers of the indexed object
+/// @tparam REG_ELEMS: the number of elements per register (all of them, unless the elements
+///         span the registers of a register array)
 template <FieldOps TOps, template <typename> class TGroup, enum access ACCESS, std::size_t COUNT,
-          std::size_t STRIDE, typename TStorage>
+          std::size_t STRIDE, typename TStorage, std::size_t REG_ELEMS = COUNT>
 struct group_ops
 {
     /// @brief  The group, which copies its fields.
     using owner_type = TGroup<group_ops>;
     /// @brief  The proxy, which holds the group.
-    using parent_type = group_reference<TGroup, TOps, ACCESS, COUNT, STRIDE, TStorage>;
+    using parent_type = group_reference<TGroup, TOps, ACCESS, COUNT, STRIDE, TStorage, REG_ELEMS>;
     using int_type = detail::ops_int_t<TOps>;
 
     /// @return the group's access rights, limited by the storage's: const storage can't be
@@ -90,17 +96,22 @@ struct group_ops
         }
     }
     /// @return the bits available to the fields of element 0, which leave room for the others
+    ///         (of its register)
     static constexpr std::size_t storage_bits()
     {
-        return detail::ops_storage_bits<TOps>() - ((COUNT - 1) * STRIDE);
+        return detail::ops_storage_bits<TOps>() - ((REG_ELEMS - 1) * STRIDE);
     }
 
   private:
-    /// @return the bits of MASK that are set in every element, at the position of element 0
+    /// whether the elements span the registers of a register array
+    static constexpr bool spans = SpanOps<TOps>;
+
+    /// @return the bits of MASK that are set in every element (of a register), at the position
+    ///         of element 0
     static constexpr int_type in_every_element(int_type mask)
     {
         auto common = static_cast<int_type>(~int_type{});
-        for (std::size_t i = 0; i < COUNT; ++i)
+        for (std::size_t i = 0; i < REG_ELEMS; ++i)
         {
             common &= static_cast<int_type>(mask >> (i * STRIDE));
         }
@@ -136,15 +147,36 @@ struct group_ops
     {
         return detail::descriptor_cast<ITEMS>(*data.storage);
     }
-    /// @brief  A field of element 0, as the strided items of all elements.
+    /// @brief  A field of element 0, as the strided items of all elements (in a register array,
+    ///         REG_ELEMS of them per register).
     template <std::size_t FIRST_BIT, std::size_t LAST_BIT>
-    using field_items = regbitfieldset_props<1 + LAST_BIT - FIRST_BIT, COUNT, FIRST_BIT, STRIDE>;
+    using field_items = std::conditional_t<
+        spans, regbitfieldspan_props<1 + LAST_BIT - FIRST_BIT, COUNT, FIRST_BIT, REG_ELEMS, STRIDE>,
+        regbitfieldset_props<1 + LAST_BIT - FIRST_BIT, COUNT, FIRST_BIT, STRIDE>>;
+    /// @brief  The number of bit positions that the items of a bit field set of element 0 may
+    ///         occupy in any element (of a register).
+    template <std::size_t ITEM_COUNT, std::size_t ITEM_STRIDE>
+    static constexpr std::size_t set_positions =
+        ((REG_ELEMS - 1) * STRIDE) + ((ITEM_COUNT - 1) * ITEM_STRIDE) + 1;
     /// @brief  The items of a bit field set of element 0 in any element, as the strided items
-    ///         of every bit position they may occupy.
+    ///         of every bit position they may occupy (in a register array, in every register).
     template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
               std::size_t ITEM_STRIDE>
-    using set_items = regbitfieldset_props<
-        ITEM_SIZE, ((COUNT - 1) * STRIDE) + ((ITEM_COUNT - 1) * ITEM_STRIDE) + 1, OFFSET, 1>;
+    using set_items = std::conditional_t<
+        spans,
+        regbitfieldspan_props<
+            ITEM_SIZE, (((COUNT - 1) / REG_ELEMS) + 1) * set_positions<ITEM_COUNT, ITEM_STRIDE>,
+            OFFSET, set_positions<ITEM_COUNT, ITEM_STRIDE>, 1>,
+        regbitfieldset_props<ITEM_SIZE, set_positions<ITEM_COUNT, ITEM_STRIDE>, OFFSET, 1>>;
+    /// @return the position of item INDEX of a bit field set of element ELEMENT, among the
+    ///         positions of @ref set_items
+    template <std::size_t ITEM_COUNT, std::size_t ITEM_STRIDE>
+    static constexpr std::size_t set_position(std::size_t element, std::size_t index)
+    {
+        constexpr std::size_t positions = set_positions<ITEM_COUNT, ITEM_STRIDE>;
+        return ((element / REG_ELEMS) * positions) + ((element % REG_ELEMS) * STRIDE) +
+               (index * ITEM_STRIDE);
+    }
 
   public:
     template <std::size_t FIRST_BIT, std::size_t LAST_BIT, typename TVal>
@@ -173,7 +205,7 @@ struct group_ops
         regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>::check_index(index);
         const auto& ref = data(bf);
         TOps::set_item(storage<set_items<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>>(ref),
-                       (ref.index * STRIDE) + (index * ITEM_STRIDE), value);
+                       set_position<ITEM_COUNT, ITEM_STRIDE>(ref.index, index), value);
     }
     template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
               std::size_t ITEM_STRIDE = ITEM_SIZE>
@@ -186,7 +218,7 @@ struct group_ops
         const auto& ref = data(bf);
         return TOps::template get_item<TVal>(
             storage<set_items<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>>(ref),
-            (ref.index * STRIDE) + (index * ITEM_STRIDE));
+            set_position<ITEM_COUNT, ITEM_STRIDE>(ref.index, index));
     }
 };
 
@@ -196,14 +228,15 @@ struct group_ops
 ///          The proxy can't be copied or moved, but it can be named (`auto elem = reg.GROUPS[i];`)
 ///          thanks to guaranteed copy elision. It refers to its storage, so it must not outlive it.
 template <template <typename> class TGroup, typename TOps, enum access ACCESS, std::size_t COUNT,
-          std::size_t STRIDE, typename TStorage>
-struct group_reference : public TGroup<group_ops<TOps, TGroup, ACCESS, COUNT, STRIDE, TStorage>>,
-                         private group_index_data<TStorage>
+          std::size_t STRIDE, typename TStorage, std::size_t REG_ELEMS>
+struct group_reference
+    : public TGroup<group_ops<TOps, TGroup, ACCESS, COUNT, STRIDE, TStorage, REG_ELEMS>>,
+      private group_index_data<TStorage>
 {
   private:
-    using group_type = TGroup<group_ops<TOps, TGroup, ACCESS, COUNT, STRIDE, TStorage>>;
+    using group_type = TGroup<group_ops<TOps, TGroup, ACCESS, COUNT, STRIDE, TStorage, REG_ELEMS>>;
     using data_type = group_index_data<TStorage>;
-    friend group_ops<TOps, TGroup, ACCESS, COUNT, STRIDE, TStorage>;
+    friend group_ops<TOps, TGroup, ACCESS, COUNT, STRIDE, TStorage, REG_ELEMS>;
     friend std::remove_cv_t<TStorage>;
 
     constexpr group_reference(TStorage& groups, std::size_t element)
@@ -220,15 +253,22 @@ struct group_reference : public TGroup<group_ops<TOps, TGroup, ACCESS, COUNT, ST
 
 /// @brief  The regbitfieldgroups class is an array of bit field groups within one storage:
 ///         COUNT copies of the group's fields, STRIDE bits apart.
+///         In a register array (@ref mmreg_array), the elements span the registers instead:
+///         REG_ELEMS elements per register, STRIDE bits apart, element `i` in register
+///         `i / REG_ELEMS` (e.g. the STM32F1 GPIO CRL and CRH registers, 8 pins each).
 /// @details Like @ref regbitfieldset, it is a stateless descriptor with the same construction and
 ///          copy restrictions. Its elements are accessed by operator[], which returns a
 ///          @ref group_reference proxy, whose members are the group's fields, at the indexed
-///          element's position.
+///          element's position. A field access through the proxy is an access to the register
+///          that holds the element.
 /// @tparam TGroup: the group, a class template of its bit field operations (see @ref BF_GROUP),
 ///         whose fields are declared at the bit positions of element 0
+/// @tparam REG_ELEMS: the number of elements per register of a register array, which must fill
+///         every register (see @ref SpansRegisters); all elements in one storage otherwise
 template <template <typename> class TGroup, FieldOps TOps, enum access ACCESS, std::size_t COUNT,
-          std::size_t STRIDE>
-    requires GroupsFitStorage<TOps, COUNT, STRIDE>
+          std::size_t STRIDE, std::size_t REG_ELEMS = COUNT>
+    requires(GroupsFitStorage<TOps, REG_ELEMS, STRIDE> and
+             (SpanOps<TOps> ? SpansRegisters<TOps, COUNT, REG_ELEMS> : (REG_ELEMS == COUNT)))
 struct regbitfieldgroups
 {
   private:
@@ -239,7 +279,7 @@ struct regbitfieldgroups
     regbitfieldgroups& operator=(const regbitfieldgroups&) = default;
 
     template <typename TStorage>
-    using reference = group_reference<TGroup, TOps, ACCESS, COUNT, STRIDE, TStorage>;
+    using reference = group_reference<TGroup, TOps, ACCESS, COUNT, STRIDE, TStorage, REG_ELEMS>;
 
   public:
     /// @return the number of elements

@@ -54,16 +54,20 @@ struct field_init
     /// @brief  The value occupies a bit range known at compile time, which must not overlap with
     ///         the other initialized fields.
     static constexpr bool fixed_range = true;
-    static constexpr std::size_t first_bit = TProps::offset();
-    static constexpr std::size_t last_bit = TProps::offset() + TProps::size_bits() - 1;
+    /// @brief  The bit range in the owner's storage (in a register array, the register's bits are
+    ///         numbered after those of the registers before it, see @ref reg_at_ops).
+    static constexpr std::size_t first_bit =
+        detail::storage_bit_base<typename F::ops_type>() + TProps::offset();
+    static constexpr std::size_t last_bit = first_bit + TProps::size_bits() - 1;
 
     F::ops_type::int_type value;
 
-    /// @brief  Inserts the value in a storage value composed by the operations TOps.
-    template <typename TOps, typename TStorage>
+    /// @brief  Inserts the value in a storage value of the field's owner, composed by the field's
+    ///         operations (which locate the field in the storage, e.g. in a register of an array).
+    template <typename TStorage>
     constexpr void apply(TStorage& storage) const
     {
-        TOps::compose_field(storage, TProps{}, value);
+        F::ops_type::compose_field(storage, TProps{}, value);
     }
 };
 
@@ -83,12 +87,12 @@ struct item_init
     std::size_t index;
     F::ops_type::int_type value;
 
-    /// @brief  Inserts the value in a storage value composed by the operations TOps
-    ///         (checking the index with @ref BITFILLED_ASSERT).
-    template <typename TOps, typename TStorage>
+    /// @brief  Inserts the value in a storage value of the set's owner, composed by the set's
+    ///         operations (checking the index with @ref BITFILLED_ASSERT).
+    template <typename TStorage>
     constexpr void apply(TStorage& storage) const
     {
-        TOps::compose_item(storage, typename F::props_type{}, index, value);
+        F::ops_type::compose_item(storage, typename F::props_type{}, index, value);
     }
 };
 

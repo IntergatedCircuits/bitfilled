@@ -14,6 +14,7 @@ target_sources(${PROJECT_NAME}-test
         $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:builder.test.cpp>
         $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:group.test.cpp>
         $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:mmreg.test.cpp>
+        $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:span.test.cpp>
 )
 target_link_libraries(${PROJECT_NAME}-build-test
     PUBLIC

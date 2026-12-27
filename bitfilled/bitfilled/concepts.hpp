@@ -17,7 +17,8 @@
 /// @note   On MSVC the bit fields are `__declspec(property)` accessors, not descriptors, and the
 ///         operations take the owner instead of the location properties, so neither the
 ///         descriptor concepts (from @ref StatelessField on), nor the accessor concepts
-///         (@ref ReadsField, @ref WritesField, @ref ReadsItems, @ref WritesItems) apply there.
+///         (@ref ReadsField, @ref WritesField, @ref ReadsItems, @ref WritesItems,
+///         @ref ReadsItemsAt, @ref WritesItemsAt) apply there.
 
 namespace bitfilled
 {
@@ -209,6 +210,32 @@ concept WritesItems =
                                  VOLATILE>& props,
              std::size_t index, TVal value) { TOps::set_item(props, index, value); };
 
+/// @brief  The bit field operations read the items located by TProps (e.g. the items of a
+///         @ref regbitfieldspan_props) as TVal (of a volatile owner if VOLATILE):
+///         `get_item<TVal>(const TProps&, index)`.
+template <typename TOps, typename TVal, typename TProps, bool VOLATILE = false>
+concept ReadsItemsAt =
+    FieldOps<TOps> and
+    requires(const detail::ops_param_t<TProps, VOLATILE>& props, std::size_t index) {
+        { TOps::template get_item<TVal>(props, index) } -> std::same_as<TVal>;
+    };
+
+/// @brief  The bit field operations write the items located by TProps from TVal
+///         (of a volatile owner if VOLATILE): `set_item(TProps&, index, TVal)`.
+template <typename TOps, typename TVal, typename TProps, bool VOLATILE = false>
+concept WritesItemsAt =
+    FieldOps<TOps> and requires(detail::ops_param_t<TProps, VOLATILE>& props, std::size_t index,
+                                TVal value) { TOps::set_item(props, index, value); };
+
+/// @brief  The bit field operations of a register array (@ref span_ops): the fields span
+///         `reg_count()` registers, each accessed by the register's own operations `reg_ops`,
+///         which also bound the fields (`storage_bits()` is the width of one register).
+template <typename TOps>
+concept SpanOps = FieldOps<TOps> and requires {
+    typename TOps::reg_ops;
+    typename std::integral_constant<std::size_t, TOps::reg_count()>;
+} and FieldOps<typename TOps::reg_ops> and (TOps::reg_count() > 0);
+
 namespace detail
 {
 /// @brief  A storage to instantiate the bit field operations of a policy with (@ref OpsPolicy).
@@ -299,6 +326,22 @@ concept DefinableItems =
     BitfieldValue<T> and ItemsFitStorage<TOps, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE> and
     BitRangeFitsValue<T, 0, ITEM_SIZE - 1> and
     BitRangeFitsValue<detail::ops_int_t<TOps>, 0, ITEM_SIZE - 1>;
+
+/// @brief  COUNT items (or group array elements), REG_ITEMS of them in each register, fill every
+///         register of the register array of the operations, and no more: the last register
+///         holds 1 to REG_ITEMS of them, the others REG_ITEMS each.
+template <typename TOps, std::size_t COUNT, std::size_t REG_ITEMS>
+concept SpansRegisters = SpanOps<TOps> and (COUNT > 0) and (REG_ITEMS > 0) and
+                         ((COUNT - 1) / REG_ITEMS == TOps::reg_count() - 1);
+
+/// @brief  A bit field set spanning the registers of a register array can be defined with the
+///         register array's operations (see @ref regbitfieldspan): the items fill every register
+///         (@ref SpansRegisters), and the REG_ITEMS items of one register are a bit field set of
+///         the register (@ref DefinableItems).
+template <typename T, typename TOps, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT,
+          std::size_t OFFSET, std::size_t REG_ITEMS, std::size_t STRIDE = ITEM_SIZE>
+concept DefinableSpan = SpansRegisters<TOps, ITEM_COUNT, REG_ITEMS> and
+                        DefinableItems<T, TOps, ITEM_SIZE, REG_ITEMS, OFFSET, STRIDE>;
 
 // ---------------------------------------------------------------------------------------------
 // bit field descriptors

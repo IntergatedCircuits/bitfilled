@@ -14,6 +14,8 @@ target_sources(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}/macros.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}/mmreg.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}/size.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}/span.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}/span_props.hpp
 )
 
 target_include_directories(${PROJECT_NAME}

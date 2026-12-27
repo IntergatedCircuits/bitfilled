@@ -179,10 +179,101 @@
 
 /// @brief  Declares an array of COUNT bit field groups within the register, STRIDE bits apart,
 ///         with the given access rights, see @ref BF_GROUPS.
-#define BF_MMREGGROUPS(GROUP, ACCESS, COUNT, STRIDE)                                               \
+///         In a register array (@ref BF_MMREGARRAY), the elements span the registers, with
+///         REG_ELEMS elements per register, STRIDE bits apart, e.g. the pins of the STM32F1 GPIO
+///         CRL and CRH registers: `BF_MMREGGROUPS(pin_config, rw, 16, 4, 8) PIN;`
+/// @param ... STRIDE[, REG_ELEMS]
+#define BF_MMREGGROUPS(GROUP, ACCESS, COUNT, ...)                                                  \
     [[no_unique_address]] ::bitfilled::regbitfieldgroups<                                          \
-        GROUP, bf_ops, ::bitfilled::access::ACCESS, COUNT, STRIDE>
+        GROUP, bf_ops, ::bitfilled::access::ACCESS, COUNT, __VA_ARGS__>
 // NOLINTEND(bugprone-macro-parentheses)
+
+/// @brief  Macro to define a register array type (see @ref bitfilled::mmreg_array): COUNT
+///         registers of the integer TYPE, which hold bit field spans (@ref BF_MMREGBITSPAN) and
+///         group arrays spanning the registers (@ref BF_MMREGGROUPS).
+/// @details The bit field operations of the registers are selected as for @ref BF_MMREG.
+/// @param TYPE The underlying type of the registers (e.g., uint32_t).
+/// @param ACCESS The access type of the registers (e.g., rw, r, w).
+/// @param COUNT The number of registers.
+#define BF_MMREGARRAY(TYPE, ACCESS, COUNT)                                                         \
+  public                                                                                           \
+    ::bitfilled::mmreg_array<::bitfilled::mmreg<TYPE, ::bitfilled::access::ACCESS, bf_mmr_ops>,    \
+                             COUNT>
+
+/// @brief  Macro to define a register array type of registers with write-action bits, see
+///         @ref BF_MMREGARRAY and @ref BF_MMREG_MODWRITE.
+/// @param ... ONE_TO, ZERO_TO[, ZERO_FILL]: the masks of each register
+#define BF_MMREGARRAY_MODWRITE(TYPE, ACCESS, COUNT, ...)                                           \
+  public                                                                                           \
+    ::bitfilled::mmreg_array<                                                                      \
+        ::bitfilled::mmreg<TYPE, ::bitfilled::access::ACCESS, bf_mmr_ops, __VA_ARGS__>, COUNT>
+
+/// @brief  Macro to define a register array type of COUNT registers of the register type REG
+///         (e.g. a register type with fields that every register has), see @ref BF_MMREGARRAY.
+#define BF_REGARRAY(REG, COUNT)                                                                    \
+  public                                                                                           \
+    ::bitfilled::mmreg_array<REG, COUNT>
+
+/// @brief  Declares a bit field set whose items span the registers of its register array
+///         (@ref BF_MMREGARRAY), see @ref bitfilled::regbitfieldspan, e.g. the STM32 GPIO
+///         alternate functions, 8 items of 4 bits in each of AFRL and AFRH:
+///         `BF_MMREGBITSPAN(af_e, rw, 4, 16, 0, 8) AFSEL;`
+/// @param ... ITEM_SIZE, ITEM_COUNT, OFFSET, REG_ITEMS[, STRIDE]:
+///        ITEM_COUNT items of ITEM_SIZE bits, REG_ITEMS of them in each register from bit OFFSET,
+///        STRIDE bits apart (ITEM_SIZE by default), the first items in the first register
+#define BF_MMREGBITSPAN(TYPE, ACCESS, ...)                                                         \
+    [[no_unique_address]] ::bitfilled::regbitfieldspan<                                            \
+        TYPE, bf_ops, ::bitfilled::access::ACCESS, ::bitfilled::span_order::forward, __VA_ARGS__>
+
+/// @brief  Declares a bit field span whose first items are in the last register, see
+///         @ref BF_MMREGBITSPAN, e.g. the STM32F4 ADC sequence, SQ1..6 in SQR3, SQ13..16 in SQR1:
+///         `BF_MMREGBITSPAN_REVERSE(std::uint8_t, rw, 5, 16, 0, 6) SQ;`
+/// @param ... ITEM_SIZE, ITEM_COUNT, OFFSET, REG_ITEMS[, STRIDE], as of @ref BF_MMREGBITSPAN
+#define BF_MMREGBITSPAN_REVERSE(TYPE, ACCESS, ...)                                                 \
+    [[no_unique_address]] ::bitfilled::regbitfieldspan<                                            \
+        TYPE, bf_ops, ::bitfilled::access::ACCESS, ::bitfilled::span_order::reverse, __VA_ARGS__>
+
+/// @brief  Declares a bit field span with a write action, see @ref BF_MMREGBITSPAN and
+///         @ref BF_MMREGBITSET_ACT. Its items are adjacent, and the first ones in register 0.
+/// @param ACTION clear, set or toggle
+#define BF_MMREGBITSPAN_ACT(TYPE, ACCESS, ACTION, ITEM_SIZE, ITEM_COUNT, OFFSET, REG_ITEMS)        \
+    [[no_unique_address]] ::bitfilled::regbitfieldspan<                                            \
+        TYPE, bf_ops, ::bitfilled::access::ACCESS, ::bitfilled::span_order::forward, ITEM_SIZE,    \
+        ITEM_COUNT, OFFSET, REG_ITEMS, ITEM_SIZE, ::bitfilled::write_action::ACTION>
+
+/// @brief  Declares a bit field of one register of its register array (@ref BF_MMREGARRAY),
+///         which the other registers don't have, with the register's own bit numbers,
+///         see @ref bitfilled::reg_at_ops, e.g. `L` in bits 20..23 of the STM32F4 `ADC.SQR1`,
+///         register 0 of the SQR array: `BF_MMREGBITS_AT(std::uint8_t, rw, 0, 20, 23) L;`
+/// @param REG_INDEX the index of the register in the array
+/// @param ... FIRST_BIT[, LAST_BIT], as of @ref BF_MMREGBITS
+#define BF_MMREGBITS_AT(TYPE, ACCESS, REG_INDEX, ...)                                              \
+    [[no_unique_address]] ::bitfilled::regbitfield<TYPE,                                           \
+                                                   ::bitfilled::reg_at_ops<bf_ops, REG_INDEX>,     \
+                                                   ::bitfilled::access::ACCESS, __VA_ARGS__>
+
+/// @brief  Declares a bit field of one register of its register array with a write action,
+///         see @ref BF_MMREGBITS_AT and @ref BF_MMREGBITS_ACT.
+/// @param ACTION clear, set or toggle
+#define BF_MMREGBITS_AT_ACT(TYPE, ACCESS, ACTION, REG_INDEX, FIRST_BIT, LAST_BIT)                  \
+    [[no_unique_address]] ::bitfilled::regbitfield<                                                \
+        TYPE, ::bitfilled::reg_at_ops<bf_ops, REG_INDEX>, ::bitfilled::access::ACCESS, FIRST_BIT,  \
+        LAST_BIT, ::bitfilled::write_action::ACTION>
+
+/// @brief  Declares a bit field set of one register of its register array, see
+///         @ref BF_MMREGBITS_AT and @ref BF_MMREGBITSET.
+/// @param ... ITEM_SIZE, ITEM_COUNT, OFFSET, as of @ref BF_MMREGBITSET
+#define BF_MMREGBITSET_AT(TYPE, ACCESS, REG_INDEX, ...)                                            \
+    [[no_unique_address]] ::bitfilled::regbitfieldset<TYPE,                                        \
+                                                      ::bitfilled::reg_at_ops<bf_ops, REG_INDEX>,  \
+                                                      ::bitfilled::access::ACCESS, __VA_ARGS__>
+
+/// @brief  Declares a bit field set of one register of its register array with a write action,
+///         see @ref BF_MMREGBITSET_AT and @ref BF_MMREGBITSET_ACT.
+#define BF_MMREGBITSET_AT_ACT(TYPE, ACCESS, ACTION, REG_INDEX, ITEM_SIZE, ITEM_COUNT, OFFSET)      \
+    [[no_unique_address]] ::bitfilled::regbitfieldset<                                             \
+        TYPE, ::bitfilled::reg_at_ops<bf_ops, REG_INDEX>, ::bitfilled::access::ACCESS, ITEM_SIZE,  \
+        ITEM_COUNT, OFFSET, ::bitfilled::write_action::ACTION>
 
 #endif
 
