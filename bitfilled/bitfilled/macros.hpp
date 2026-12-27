@@ -179,12 +179,16 @@
     using superclass::operator=;
 
 /// @brief Macro to define a memory-mapped register type with bitfields.
+/// @details The bit field operations are named `bf_mmr_ops`, which is looked up unqualified from
+/// where the register is defined: the enclosing classes first (e.g. the peripheral), then the
+/// enclosing namespaces, finally the global default (`::bitfilled::base`).
 /// @param TYPE The underlying type of the register (e.g., uint32_t).
-/// @param ACCESS The access type (e.g., rw, r, w).
-/// @param ... Custom bitfield operations when desired (e.g., bitband<PERIPH_BASE>).
+/// @param ... ACCESS[, OPS]:
+///        ACCESS: the access type (e.g., rw, r, w).
+///        OPS (optional, deprecated): the bit field operations, declare `bf_mmr_ops` instead.
 #define BF_MMREG(TYPE, ...)                                                                        \
   public                                                                                           \
-    ::bitfilled::mmreg<TYPE, ::bitfilled::access::__VA_ARGS__>
+    ::bitfilled::detail::mmreg_or_ops<TYPE, bf_mmr_ops, ::bitfilled::access::__VA_ARGS__>
 
 #define BF_MMREG_RESERVED(WIDTH, SIZE)                                                             \
   private:                                                                                         \

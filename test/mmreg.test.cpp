@@ -79,6 +79,16 @@ static_assert(std::is_convertible_v<decltype((std::declval<rw_reg&>().LINES)), s
 static_assert(!std::is_convertible_v<decltype((std::declval<w_reg&>().SET)), std::uint32_t>);
 static_assert(!std::is_assignable_v<decltype((std::declval<r_reg&>().STATES)), std::uint32_t>);
 
+// deprecated: the bit field operations as an argument of BF_MMREG, instead of bf_mmr_ops
+struct ops_argument_reg : BF_MMREG(std::uint32_t, rw, ::bitfilled::bitband<0x4000'0000>)
+{
+    BF_COPY_SUPERCLASS(ops_argument_reg)
+    BF_MMREGBITS(bool, rw, 0) EN;
+};
+static_assert(
+    std::is_same_v<ops_argument_reg::superclass,
+                   mmreg<std::uint32_t, access::rw, ::bitfilled::bitband<0x4000'0000>>>);
+
 // construction and copying never executes bit field code
 static_assert(bitfilled_test::passive_owner<memory_mapped_reg>);
 static_assert(bitfilled_test::passive_owner<mmr<access::rw>>);
@@ -123,6 +133,72 @@ static_assert(not BF_TEST_VALID(volatile w_reg, self.SET[1] = self.SET[2]));
 // bit fields of volatile registers can't be copied out either
 static_assert(not BF_TEST_VALID(volatile rw_reg,
                                 std::remove_cvref_t<decltype(self.ENABLE)>{self.ENABLE}));
+
+// register ops are looked up from where the register is defined (bf_mmr_ops)
+struct tagged_ops : bitfilled::base
+{};
+template <typename TReg, typename TOps, enum access ACCESS = access::rw>
+consteval bool uses_ops()
+{
+    return std::is_base_of_v<bitfilled::mmreg<std::uint32_t, ACCESS, TOps>, TReg>;
+}
+
+struct global_reg : BF_MMREG(std::uint32_t, rw)
+{
+    BF_COPY_SUPERCLASS(global_reg)
+};
+static_assert(uses_ops<global_reg, bitfilled::base>());
+
+struct tagged_peripheral
+{
+    using bf_mmr_ops = tagged_ops;
+    struct reg_t : BF_MMREG(std::uint32_t, rw)
+    {
+        BF_COPY_SUPERCLASS(reg_t)
+        BF_MMREGBITS(bool, rw, 0) EN;
+    } REG;
+};
+static_assert(uses_ops<tagged_peripheral::reg_t, tagged_ops>());
+
+struct plain_peripheral
+{
+    struct outer_t : BF_MMREG(std::uint32_t, rw)
+    {
+        BF_COPY_SUPERCLASS(outer_t)
+        using bf_mmr_ops = tagged_ops; // applies to the registers nested in this one
+        struct inner_t : BF_MMREG(std::uint32_t, rw)
+        {
+            BF_COPY_SUPERCLASS(inner_t)
+        };
+    } REG;
+};
+static_assert(uses_ops<plain_peripheral::outer_t, bitfilled::base>());
+static_assert(uses_ops<plain_peripheral::outer_t::inner_t, tagged_ops>());
+
+template <std::uintptr_t BASE>
+struct template_peripheral
+{
+    using bf_mmr_ops = bitfilled::bitband<BASE>;
+    // the register's base is dependent, so it names its base explicitly
+    struct reg_t : BF_MMREG(std::uint32_t, r)
+    {
+        BF_TEMPLATE_OWNER(reg_t, bitfilled::mmreg<std::uint32_t, access::r, bf_mmr_ops>)
+        BF_MMREGBITS(bool, r, 0) READY;
+    } REG;
+    static_assert(sizeof(reg_t) == sizeof(std::uint32_t));
+};
+static_assert(uses_ops<template_peripheral<0x4000'0000>::reg_t, bitfilled::bitband<0x4000'0000>,
+                       access::r>());
+
+namespace ops_namespace
+{
+using bf_mmr_ops = tagged_ops;
+struct reg_t : BF_MMREG(std::uint32_t, rw)
+{
+    BF_COPY_SUPERCLASS(reg_t)
+};
+} // namespace ops_namespace
+static_assert(uses_ops<ops_namespace::reg_t, tagged_ops>());
 
 static_assert(not BF_TEST_VALID(volatile w_reg, self = std::declval<const w_reg&>()));
 

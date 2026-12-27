@@ -149,4 +149,17 @@ struct mmreg : public detail::accesscondition<ACCESS, detail::mmr_r<T>, detail::
     BITFILLED_OPS_FORWARDING
 };
 
+namespace detail
+{
+/// @brief  The register of @ref BF_MMREG, whose bit field operations are optional.
+template <Integral T, typename TDefaultOps, enum access ACCESS, typename TOps = TDefaultOps>
+using mmreg_or_ops = mmreg<T, ACCESS, TOps>;
+} // namespace detail
+
 } // namespace bitfilled
+
+/// @brief  The default bit field operations of the registers defined with @ref BF_MMREG and
+///         @ref BF_MMREG_MODWRITE. The macros name it unqualified, so a `bf_mmr_ops` declaration
+///         in an enclosing class (e.g. the peripheral) or namespace takes precedence, e.g.
+///         `using bf_mmr_ops = ::bitfilled::bitband<PERIPH_BASE>;`
+using bf_mmr_ops = ::bitfilled::base;

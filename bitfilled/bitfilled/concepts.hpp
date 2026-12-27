@@ -167,9 +167,9 @@ struct policy_probe
 } // namespace detail
 
 /// @brief  A policy of bit field operations, which the storage types take as a parameter
-///         (`bitfilled::base` or `bitfilled::bitband<BASE_ADDRESS>`): its
-///         `bitfield_ops<T, ACCESS>` template provides the @ref FieldOps of the storage T with
-///         the access rights ACCESS.
+///         (`bitfilled::base`, `bitfilled::bitband<BASE_ADDRESS>`, or a `bf_mmr_ops` selected for
+///         a register map): its `bitfield_ops<T, ACCESS>` template provides the @ref FieldOps
+///         of the storage T with the access rights ACCESS.
 template <typename P>
 concept OpsPolicy = requires {
     typename P::template bitfield_ops<detail::policy_probe, access::readwrite>;
