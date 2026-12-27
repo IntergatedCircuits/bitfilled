@@ -5,6 +5,12 @@ version may break the API, from 1.0 on the versions follow [Semantic Versioning]
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `BF_MMREG(TYPE, ACCESS)` takes no bit field operations argument. Declare
+  `using bf_mmr_ops = <operations>;` in the peripheral (or its namespace) instead, which also applies
+  to the other register macros.
+
 ## [0.1.0] - 2026-12-27
 
 The first versioned release.

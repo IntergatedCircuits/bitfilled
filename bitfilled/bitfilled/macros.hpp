@@ -345,12 +345,10 @@
 /// where the register is defined: the enclosing classes first (e.g. the peripheral), then the
 /// enclosing namespaces, finally the global default (`::bitfilled::base`).
 /// @param TYPE The underlying type of the register (e.g., uint32_t).
-/// @param ... ACCESS[, OPS]:
-///        ACCESS: the access type (e.g., rw, r, w).
-///        OPS (optional, deprecated): the bit field operations, declare `bf_mmr_ops` instead.
-#define BF_MMREG(TYPE, ...)                                                                        \
+/// @param ACCESS The access type (e.g., rw, r, w).
+#define BF_MMREG(TYPE, ACCESS)                                                                     \
   public                                                                                           \
-    ::bitfilled::detail::mmreg_or_ops<TYPE, bf_mmr_ops, ::bitfilled::access::__VA_ARGS__>
+    ::bitfilled::mmreg<TYPE, ::bitfilled::access::ACCESS, bf_mmr_ops>
 
 /// @brief Macro to define a memory-mapped register type with bitfields, which has bits where
 /// writing triggers an action (SVD modifiedWriteValues), see @ref bitfilled::mmreg.

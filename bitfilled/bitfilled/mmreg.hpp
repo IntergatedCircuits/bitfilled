@@ -190,13 +190,6 @@ struct mmreg
     BITFILLED_OPS_FORWARDING
 };
 
-namespace detail
-{
-/// @brief  The register of @ref BF_MMREG, whose bit field operations are optional.
-template <Integral T, typename TDefaultOps, enum access ACCESS, typename TOps = TDefaultOps>
-using mmreg_or_ops = mmreg<T, ACCESS, TOps>;
-} // namespace detail
-
 /// @brief  The reserved space of SIZE elements of WIDTH bytes between the registers of a register
 ///         map, declared with @ref BF_MMREG_RESERVED.
 /// @details Its contents are private, so the gap can't be accessed. Like the registers, it is

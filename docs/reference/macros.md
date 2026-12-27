@@ -30,7 +30,7 @@ See [bit fields and bit field sets](../users-guide/fields.md).
 
 | Macro | Declares | MSVC |
 |---|---|---|
-| `BF_MMREG(TYPE, ACCESS[, OPS])` | the base of a register type, with the operations `bf_mmr_ops` (`OPS` is deprecated) | no fields |
+| `BF_MMREG(TYPE, ACCESS)` | the base of a register type, with the operations `bf_mmr_ops` | no fields |
 | `BF_MMREG_MODWRITE(TYPE, ACCESS, ONE_TO, ZERO_TO[, ZERO_FILL])` | the base of a register type with write-action bits | no fields |
 | `BF_MMREG_RESERVED(WIDTH, SIZE)` | a gap of `SIZE` elements of `WIDTH` bytes in a register map | yes |
 | `BF_MMREGBITS(TYPE, ACCESS, FIRST_BIT[, LAST_BIT])` | a register field | no |

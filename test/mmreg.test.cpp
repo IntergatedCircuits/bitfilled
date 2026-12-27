@@ -80,16 +80,6 @@ static_assert(std::is_convertible_v<decltype((std::declval<rw_reg&>().LINES)), s
 static_assert(!std::is_convertible_v<decltype((std::declval<w_reg&>().SET)), std::uint32_t>);
 static_assert(!std::is_assignable_v<decltype((std::declval<r_reg&>().STATES)), std::uint32_t>);
 
-// deprecated: the bit field operations as an argument of BF_MMREG, instead of bf_mmr_ops
-struct ops_argument_reg : BF_MMREG(std::uint32_t, rw, ::bitfilled::bitband<0x4000'0000>)
-{
-    BF_COPY_SUPERCLASS(ops_argument_reg)
-    BF_MMREGBITS(bool, rw, 0) EN;
-};
-static_assert(
-    std::is_same_v<ops_argument_reg::superclass,
-                   mmreg<std::uint32_t, access::rw, ::bitfilled::bitband<0x4000'0000>>>);
-
 // construction and copying never executes bit field code
 static_assert(bitfilled_test::passive_owner<memory_mapped_reg>);
 static_assert(bitfilled_test::passive_owner<mmr<access::rw>>);
