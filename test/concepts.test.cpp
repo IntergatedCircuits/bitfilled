@@ -91,6 +91,25 @@ static_assert(not BitRangeFitsStorage<no_storage_bits, 0, 8>);
 static_assert(not ItemsFitStorage<no_storage_bits, 1, 9, 0>);
 
 // ---------------------------------------------------------------------------------------------
+// WriteActionOps
+
+// the base operations provide (empty) write-action masks for every storage
+static_assert(WriteActionOps<host_integer<std::uint32_t>::bf_ops>);
+static_assert(WriteActionOps<mmreg<std::uint32_t, access::rw, base, 0x1, 0>::bf_ops>);
+static_assert(WriteActionOps<bitband<0x4000'0000>::bitfield_ops<mmreg<std::uint32_t>>>);
+static_assert(not WriteActionOps<bytes<2, std::endian::little>::bf_ops>);
+static_assert(not WriteActionOps<minimal_ops>);
+// so only fields without a write action can be defined on byte arrays
+template <typename TOps, enum write_action ACTION>
+concept action_field_definable =
+    requires { typename regbitfield<bool, TOps, access::rw, 0, 0, ACTION>; };
+static_assert(action_field_definable<bytes<2, std::endian::little>::bf_ops, write_action::none>);
+static_assert(
+    not action_field_definable<bytes<2, std::endian::little>::bf_ops, write_action::clear>);
+static_assert(action_field_definable<mmreg<std::uint32_t, access::rw, base, 0x1, 0>::bf_ops,
+                                     write_action::clear>);
+
+// ---------------------------------------------------------------------------------------------
 // OpsPolicy
 
 struct tagged_policy : base
@@ -189,8 +208,8 @@ static_assert(not DefinableItems<std::uint8_t, ops8, 4, 0, 0>, "no items");
 struct act_reg : BF_MMREG_MODWRITE(std::uint32_t, rw, 0x0000'00F1, 0)
 {
     BF_OWNER(act_reg)
-    BF_MMREGBITS(bool, rw, 0) FLAG;
-    BF_MMREGBITSET(bool, rw, 1, 4, 4) T;
+    BF_MMREGBITS_ACT(bool, rw, clear, 0, 0) FLAG;
+    BF_MMREGBITSET_ACT(bool, rw, toggle, 1, 4, 4) T;
     BF_MMREGBITS(std::uint8_t, r, 8, 15) STATUS;
     BF_MMREGBITS(std::uint8_t, w, 16, 23) DATA;
     BF_MMREGBITSET(bool, rw, 1, 4, 24) LINES;
@@ -204,6 +223,7 @@ using lines_t = decltype(act_reg::LINES);
 using states_t = decltype(act_reg::STATES);
 using act_ops = act_reg::bf_ops;
 static_assert(BitfieldOwner<act_reg>);
+static_assert(WriteActionOps<act_ops>);
 
 struct pdu : bytes<2, std::endian::little>
 {
@@ -241,6 +261,16 @@ static_assert(not ReadableField<const volatile decltype(pdu::LOW)>);
 static_assert(not WritableField<volatile decltype(pdu::LOW)>);
 static_assert(WritableItems<decltype(pdu::HIGH)> and
               not WritableItems<volatile decltype(pdu::HIGH)>);
+
+// ActionField, ActionItems
+static_assert(ActionField<volatile flag_t, write_action::clear>);
+static_assert(not ActionField<volatile flag_t, write_action::set>);
+static_assert(not ActionField<const flag_t, write_action::clear>);
+static_assert(ActionItems<volatile t_t, write_action::toggle>);
+static_assert(ActionField<volatile t_t, write_action::toggle>, "all items at once");
+static_assert(not ActionItems<volatile t_t, write_action::clear>);
+static_assert(not ActionItems<lines_t, write_action::toggle>);
+static_assert(not ActionItems<flag_t, write_action::clear>, "not a set");
 
 // ReadsField, WritesField, ReadsItems, WritesItems: the accessors of the operations
 static_assert(ReadsField<act_ops, std::uint8_t, 8, 15> and

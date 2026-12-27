@@ -38,6 +38,18 @@ constexpr enum access operator|(enum access lhs, enum access rhs)
                                     static_cast<std::uint_fast8_t>(rhs));
 }
 
+/// @brief  The action that writing a field's trigger value performs (SVD modifiedWriteValues
+///         oneToClear/zeroToClear, oneToSet/zeroToSet, oneToToggle/zeroToToggle).
+///         The trigger value (1 or 0) follows from the register's write-action masks, see
+///         @ref mmreg. Fields with an action get the corresponding member function, e.g. `clear()`.
+enum class write_action : std::uint_fast8_t
+{
+    none,
+    clear,
+    set,
+    toggle,
+};
+
 /// @brief  The type defines its access rights: `access()`.
 ///         Registers define it, and so do the bit field operations whose access is limited.
 template <typename T>

@@ -13,6 +13,35 @@ namespace bitfilled
 struct empty_type
 {};
 
+namespace detail
+{
+/// @brief  Checks that a field with a write action lies within the write-action bits of its
+///         storage, and provides the value of the BITS that triggers the action:
+///         ones for ONE_TO bits, zeroes for ZERO_TO bits.
+template <typename TOps, enum write_action ACTION>
+struct write_action_bits
+{
+    template <TOps::int_type BITS>
+    static constexpr bool valid()
+    {
+        return ((TOps::one_to_mask() & BITS) == BITS) or ((TOps::zero_to_mask() & BITS) == BITS);
+    }
+    /// @return the trigger value of the BITS, in their storage position
+    template <TOps::int_type BITS>
+    static constexpr auto trigger()
+    {
+        if constexpr ((TOps::one_to_mask() & BITS) == BITS)
+        {
+            return BITS;
+        }
+        else
+        {
+            return typename TOps::int_type{};
+        }
+    }
+};
+} // namespace detail
+
 /// @brief  Proxy to a single bit field (set item), returned by bit field set indexing
 ///         (and by bit field assignment when BITFILLED_ASSIGN_RETURNS_REF is enabled).
 ///         Unlike the bit field descriptors, it refers to its storage explicitly, so it can be
@@ -107,9 +136,12 @@ struct regbitfield_reference : public T::props_type
 ///          - assignment between bit fields copies the field value, not the descriptor.
 ///          The converting constructor only exists to support aggregate initialization of the
 ///          containing type (designated initializers), and must not be used otherwise.
+///          A field with a write ACTION (SVD modifiedWriteValues, e.g. oneToClear) gets the
+///          corresponding member function (e.g. `clear()`), which writes the trigger value.
 template <BitfieldValue T, FieldOps TOps, enum access ACCESS, std::size_t FIRST_BIT,
-          std::size_t LAST_BIT = FIRST_BIT>
-    requires DefinableField<T, TOps, FIRST_BIT, LAST_BIT>
+          std::size_t LAST_BIT = FIRST_BIT, enum write_action ACTION = write_action::none>
+    requires(DefinableField<T, TOps, FIRST_BIT, LAST_BIT> and
+             ((ACTION == write_action::none) or WriteActionOps<TOps>))
 struct regbitfield
 {
   private:
@@ -215,6 +247,66 @@ struct regbitfield
             (regbitfield_reference<regbitfield, true>{detail::descriptor_cast<props_type>(*this)}));
     }
     // clang-format on
+
+  private:
+    using action_bits = detail::write_action_bits<TOps, ACTION>;
+    static constexpr auto field_bits() noexcept
+    {
+        using int_type = TOps::int_type;
+        return props_type::position_field(static_cast<int_type>(~int_type{}));
+    }
+    static constexpr bool action_valid() noexcept
+    {
+        if constexpr (ACTION == write_action::none)
+        {
+            return true;
+        }
+        else
+        {
+            return action_bits::template valid<field_bits()>();
+        }
+    }
+    static_assert(action_valid(),
+                  "a field with a write action must lie within the ONE_TO or ZERO_TO bits");
+    static constexpr T trigger_value() noexcept
+    {
+        return static_cast<T>(props_type::extract_field(action_bits::template trigger<field_bits()>()));
+    }
+
+  public:
+    /// @brief  Writes the trigger value of the clear action (SVD oneToClear / zeroToClear).
+    void clear()
+        requires(ACTION == write_action::clear and writes<false>)
+    {
+        *this = trigger_value();
+    }
+    void clear() volatile
+        requires(ACTION == write_action::clear and writes<true>)
+    {
+        *this = trigger_value();
+    }
+    /// @brief  Writes the trigger value of the set action (SVD oneToSet / zeroToSet).
+    void set()
+        requires(ACTION == write_action::set and writes<false>)
+    {
+        *this = trigger_value();
+    }
+    void set() volatile
+        requires(ACTION == write_action::set and writes<true>)
+    {
+        *this = trigger_value();
+    }
+    /// @brief  Writes the trigger value of the toggle action (SVD oneToToggle / zeroToToggle).
+    void toggle()
+        requires(ACTION == write_action::toggle and writes<false>)
+    {
+        *this = trigger_value();
+    }
+    void toggle() volatile
+        requires(ACTION == write_action::toggle and writes<true>)
+    {
+        *this = trigger_value();
+    }
 };
 
 /// @brief  The bitfield is a shortcut to define bitfields in variables.
@@ -225,9 +317,13 @@ using bitfield = regbitfield<T, TOps, access::readwrite, FIRST_BIT, LAST_BIT>;
 /// @details Like @ref regbitfield, it is a stateless descriptor with the same construction and
 ///          copy restrictions. Its items are accessed by operator[], which returns the item value
 ///          for read-only sets, and a @ref regbitfield_reference proxy for writeable sets.
+///          A set with a write ACTION gets the corresponding member functions, for one item
+///          (e.g. `clear(index)`) and for all items (e.g. `clear()`).
 template <BitfieldValue T, FieldOps TOps, enum access ACCESS, std::size_t ITEM_SIZE,
-          std::size_t ITEM_COUNT, std::size_t OFFSET = 0>
-    requires DefinableItems<T, TOps, ITEM_SIZE, ITEM_COUNT, OFFSET>
+          std::size_t ITEM_COUNT, std::size_t OFFSET = 0,
+          enum write_action ACTION = write_action::none>
+    requires(DefinableItems<T, TOps, ITEM_SIZE, ITEM_COUNT, OFFSET> and
+             ((ACTION == write_action::none) or WriteActionOps<TOps>))
 struct regbitfieldset
 {
   private:
@@ -412,6 +508,108 @@ struct regbitfieldset
             detail::descriptor_cast<props_type>(*this), pos};
     }
     // clang-format on
+
+  private:
+    using action_bits = detail::write_action_bits<TOps, ACTION>;
+    static constexpr auto set_bits() noexcept
+    {
+        using int_type = TOps::int_type;
+        using whole_props = bitfield_props<OFFSET, OFFSET + total_bits - 1>;
+        return whole_props::position_field(static_cast<int_type>(~int_type{}));
+    }
+    static constexpr bool action_valid() noexcept
+    {
+        if constexpr (ACTION == write_action::none)
+        {
+            return true;
+        }
+        else
+        {
+            return action_bits::template valid<set_bits()>();
+        }
+    }
+    static_assert(action_valid(),
+                  "a bit field set with a write action must lie within the ONE_TO or ZERO_TO bits");
+    static constexpr T item_trigger() noexcept
+    {
+        // all items have the same trigger value, take the first
+        using item_props = bitfield_props<OFFSET, OFFSET + ITEM_SIZE - 1>;
+        return static_cast<T>(item_props::extract_field(action_bits::template trigger<set_bits()>()));
+    }
+    static constexpr auto whole_trigger() noexcept
+    {
+        using whole_props = bitfield_props<OFFSET, OFFSET + total_bits - 1>;
+        return whole_props::extract_field(action_bits::template trigger<set_bits()>());
+    }
+    template <enum write_action A, bool VOLATILE>
+    static constexpr bool acts_on_item = (ACTION == A) and writes_items<VOLATILE>;
+    template <enum write_action A, bool VOLATILE>
+    static constexpr bool acts_on_all = (ACTION == A) and writes_whole<VOLATILE>;
+
+  public:
+    /// @brief  Writes the trigger value of the clear action to one item, or to all items.
+    void clear(std::size_t pos)
+        requires(acts_on_item<write_action::clear, false>)
+    {
+        (*this)[pos] = item_trigger();
+    }
+    void clear(std::size_t pos) volatile
+        requires(acts_on_item<write_action::clear, true>)
+    {
+        (*this)[pos] = item_trigger();
+    }
+    void clear()
+        requires(acts_on_all<write_action::clear, false>)
+    {
+        *this = whole_trigger();
+    }
+    void clear() volatile
+        requires(acts_on_all<write_action::clear, true>)
+    {
+        *this = whole_trigger();
+    }
+    /// @brief  Writes the trigger value of the set action to one item, or to all items.
+    void set(std::size_t pos)
+        requires(acts_on_item<write_action::set, false>)
+    {
+        (*this)[pos] = item_trigger();
+    }
+    void set(std::size_t pos) volatile
+        requires(acts_on_item<write_action::set, true>)
+    {
+        (*this)[pos] = item_trigger();
+    }
+    void set()
+        requires(acts_on_all<write_action::set, false>)
+    {
+        *this = whole_trigger();
+    }
+    void set() volatile
+        requires(acts_on_all<write_action::set, true>)
+    {
+        *this = whole_trigger();
+    }
+    /// @brief  Writes the trigger value of the toggle action to one item, or to all items.
+    void toggle(std::size_t pos)
+        requires(acts_on_item<write_action::toggle, false>)
+    {
+        (*this)[pos] = item_trigger();
+    }
+    void toggle(std::size_t pos) volatile
+        requires(acts_on_item<write_action::toggle, true>)
+    {
+        (*this)[pos] = item_trigger();
+    }
+    void toggle()
+        requires(acts_on_all<write_action::toggle, false>)
+    {
+        *this = whole_trigger();
+    }
+    void toggle() volatile
+        requires(acts_on_all<write_action::toggle, true>)
+    {
+        *this = whole_trigger();
+    }
 
     // TODO: iterators, reverse iterators
     // TODO: initializer list constructor

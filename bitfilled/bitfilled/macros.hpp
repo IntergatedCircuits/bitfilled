@@ -109,6 +109,23 @@
     [[no_unique_address]] ::bitfilled::regbitfieldset<TYPE, bf_ops, ::bitfilled::access::ACCESS,   \
                                                       __VA_ARGS__>
 
+/// @brief Register bit field with a write action (SVD modifiedWriteValues oneTo* / zeroTo*),
+/// which provides the ACTION member function (`clear()`, `set()` or `toggle()`).
+/// The field bits must be within the register's ONE_TO or ZERO_TO bits (@ref BF_MMREG_MODWRITE).
+/// @param ACTION clear, set or toggle
+#define BF_MMREGBITS_ACT(TYPE, ACCESS, ACTION, FIRST_BIT, LAST_BIT)                                \
+    [[no_unique_address]] ::bitfilled::regbitfield<TYPE, bf_ops, ::bitfilled::access::ACCESS,      \
+                                                   FIRST_BIT, LAST_BIT,                            \
+                                                   ::bitfilled::write_action::ACTION>
+
+/// @brief Register bit field set with a write action, see @ref BF_MMREGBITS_ACT.
+/// It provides the ACTION member function for one item (e.g. `clear(index)`) and for all items
+/// (e.g. `clear()`).
+#define BF_MMREGBITSET_ACT(TYPE, ACCESS, ACTION, ITEM_SIZE, ITEM_COUNT, OFFSET)                    \
+    [[no_unique_address]] ::bitfilled::regbitfieldset<TYPE, bf_ops, ::bitfilled::access::ACCESS,   \
+                                                      ITEM_SIZE, ITEM_COUNT, OFFSET,               \
+                                                      ::bitfilled::write_action::ACTION>
+
 // NOLINTEND(bugprone-macro-parentheses)
 
 #endif

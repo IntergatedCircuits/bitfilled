@@ -163,7 +163,7 @@ struct zero_to_w_reg : BF_MMREG_MODWRITE(std::uint32_t, w, 0, 0x0000'000F)
 struct zero_fill_reg : BF_MMREG_MODWRITE(std::uint32_t, rw, 0x0000'000F, 0, 0xFFFF'0000)
 {
     BF_COPY_SUPERCLASS(zero_fill_reg)
-    BF_MMREGBITS(bool, rw, 1) FLAG1; // oneToClear
+    BF_MMREGBITS_ACT(bool, rw, clear, 1, 1) FLAG1; // oneToClear
     BF_MMREGBITS(std::uint8_t, rw, 8, 15) MODE;
     BF_MMREGBITS(std::uint8_t, r, 16, 23) STATUS;
 };
@@ -171,8 +171,8 @@ struct zero_fill_reg : BF_MMREG_MODWRITE(std::uint32_t, rw, 0x0000'000F, 0, 0xFF
 struct zero_fill_flags_reg : BF_MMREG_MODWRITE(std::uint32_t, rw, 0x0000'00FF, 0, 0xFFFF'FF00)
 {
     BF_COPY_SUPERCLASS(zero_fill_flags_reg)
-    BF_MMREGBITS(bool, rw, 1) FLAG1;  // oneToClear
-    BF_MMREGBITSET(bool, rw, 1, 4, 4) REQ; // oneToSet
+    BF_MMREGBITS_ACT(bool, rw, clear, 1, 1) FLAG1;  // oneToClear
+    BF_MMREGBITSET_ACT(bool, rw, set, 1, 4, 4) REQ; // oneToSet
     BF_MMREGBITS(std::uint8_t, r, 24, 31) STATUS;
 };
 static_assert(sizeof(one_to_reg) == sizeof(std::uint32_t));
@@ -192,6 +192,28 @@ static_assert(zero_to_reg::one_to_mask == 0 and zero_to_reg::zero_to_mask == 0x0
 static_assert(rw_reg::one_to_mask == 0 and rw_reg::zero_to_mask == 0);
 static_assert(zero_fill_reg::zero_fill_mask == 0xFFFF'0000 and one_to_reg::zero_fill_mask == 0);
 static_assert(rw_reg::zero_fill_mask == 0);
+
+// fields with write actions (oneTo* / zeroTo*) provide the action member function
+struct action_reg : BF_MMREG_MODWRITE(std::uint32_t, rw, 0x0000'00FF, 0x0000'FF00)
+{
+    BF_COPY_SUPERCLASS(action_reg)
+    BF_MMREGBITS_ACT(bool, rw, clear, 0, 0) PE;                 // oneToClear
+    BF_MMREGBITSET_ACT(bool, rw, set, 1, 4, 4) FLAG;            // oneToSet
+    BF_MMREGBITS_ACT(std::uint8_t, rw, toggle, 8, 11) T;        // zeroToToggle
+    BF_MMREGBITSET_ACT(bool, rw, clear, 1, 4, 12) ZC;           // zeroToClear
+    BF_MMREGBITS(std::uint8_t, rw, 16, 23) MODE;
+};
+static_assert(bitfilled_test::passive_owner<action_reg>);
+static_assert(StatelessField<decltype(action_reg::PE)>);
+static_assert(StatelessField<decltype(action_reg::FLAG)>);
+static_assert(ActionField<BF_TEST_MEMBER_T(volatile action_reg, PE), write_action::clear>);
+static_assert(not ActionField<BF_TEST_MEMBER_T(volatile action_reg, PE), write_action::set>);
+static_assert(not ActionField<BF_TEST_MEMBER_T(volatile action_reg, PE), write_action::toggle>);
+static_assert(ActionItems<BF_TEST_MEMBER_T(volatile action_reg, FLAG), write_action::set>);
+static_assert(ActionField<BF_TEST_MEMBER_T(volatile action_reg, FLAG), write_action::set>);
+static_assert(not ActionField<BF_TEST_MEMBER_T(volatile action_reg, FLAG), write_action::clear>);
+static_assert(ActionField<BF_TEST_MEMBER_T(volatile action_reg, T), write_action::toggle>);
+static_assert(not ActionField<BF_TEST_MEMBER_T(volatile action_reg, MODE), write_action::clear>);
 
 // a bit can't be in more than one mask
 template <std::uint32_t ONE_TO, std::uint32_t ZERO_TO, std::uint32_t ZERO_FILL = 0>
@@ -374,7 +396,7 @@ struct bitband_fill_sr
     : bitfilled::mmreg<std::uint32_t, access::rw, test_bitband, 0x0000'000F, 0, 0xFFFF'FFF0>
 {
     BF_COPY_SUPERCLASS(bitband_fill_sr)
-    BF_MMREGBITS(bool, rw, 1) FLAG1;
+    BF_MMREGBITS_ACT(bool, rw, clear, 1, 1) FLAG1;
 };
 static_assert(sizeof(bitband_fill_reg) == sizeof(std::uint32_t));
 static_assert(sizeof(bitband_fill_sr) == sizeof(std::uint32_t));
@@ -595,18 +617,32 @@ const suite<"mmreg"> mmreg = []
         // (writing them back changes nothing either), only the action bits are masked
         expect(that % written<zero_fill_reg>(0xDEAD'55FF, [](auto& reg) { reg.MODE = 0xAA; }) ==
                0xDEAD'AAF0U);
-        expect(that % written<zero_fill_reg>(0xDEAD'55FF, [](auto& reg) { reg.FLAG1 = true; }) ==
+        expect(that % written<zero_fill_reg>(0xDEAD'55FF, [](auto& reg) { reg.FLAG1.clear(); }) ==
                0xDEAD'55F2U);
         // H10: action and zero-fill bits only, nothing to preserve, the register isn't read
         expect(that % written<zero_fill_flags_reg>(0xDEAD'BEEF,
-                                                   [](auto& reg) { reg.FLAG1 = true; }) ==
+                                                   [](auto& reg) { reg.FLAG1.clear(); }) ==
                0x0000'0002U);
         expect(that %
-                   written<zero_fill_flags_reg>(0xDEAD'BEEF, [](auto& reg) { reg.REQ[2] = true; }) ==
+                   written<zero_fill_flags_reg>(0xDEAD'BEEF, [](auto& reg) { reg.REQ.set(2); }) ==
                0x0000'0040U);
         // H8: no masks, unchanged behaviour
         expect(that % written<rw_reg>(0x0000'550F, [](auto& reg) { reg.MODE = 0xAU; }) ==
                0x0000'55AFU);
+
+        // write actions: the trigger value of the action, the other action bits without effect
+        expect(that % written<action_reg>(0x00AA'FFFF, [](auto& reg) { reg.PE.clear(); }) ==
+               0x00AA'FF01U);
+        expect(that % written<action_reg>(0x00AA'FFFF, [](auto& reg) { reg.FLAG.set(2); }) ==
+               0x00AA'FF40U);
+        expect(that % written<action_reg>(0x00AA'FFFF, [](auto& reg) { reg.FLAG.set(); }) ==
+               0x00AA'FFF0U);
+        expect(that % written<action_reg>(0x00AA'0000, [](auto& reg) { reg.T.toggle(); }) ==
+               0x00AA'F000U);
+        expect(that % written<action_reg>(0x00AA'0000, [](auto& reg) { reg.ZC.clear(1); }) ==
+               0x00AA'DF00U);
+        expect(that % written<action_reg>(0x00AA'0000, [](auto& reg) { reg.ZC.clear(); }) ==
+               0x00AA'0F00U);
 
         // non-volatile registers behave the same
         one_to_reg sr;
@@ -683,7 +719,7 @@ const suite<"mmreg"> mmreg = []
         expect(that % written<bitband_sr>(0x0000'550F, [](auto& reg) { reg.LINES[1] = true; }) ==
                0x0002'5500U);
         // ... and with zero-fill bits only, they don't read the register
-        expect(that % written<bitband_fill_sr>(0xDEAD'BEEF, [](auto& reg) { reg.FLAG1 = true; }) ==
+        expect(that % written<bitband_fill_sr>(0xDEAD'BEEF, [](auto& reg) { reg.FLAG1.clear(); }) ==
                0x0000'0002U);
     };
 #ifdef __linux__

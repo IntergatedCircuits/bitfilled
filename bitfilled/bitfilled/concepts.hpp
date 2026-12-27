@@ -123,7 +123,8 @@ constexpr std::size_t ops_storage_bits()
 ///          - `static constexpr enum access access()`: the access rights of the storage, which
 ///            limit the access rights of the fields (see @ref effective_access).
 ///          Optional, and checked by other concepts:
-///          - `owner_type`: the class that may copy the descriptors (see @ref owned_ops).
+///          - `owner_type`: the class that may copy the descriptors (see @ref owned_ops),
+///          - `one_to_mask()`, `zero_to_mask()`: the write-action bits (@ref WriteActionOps).
 ///          The accessors are templates of the field's bit range, so they can only be checked for
 ///          a given field (@ref ReadsField, @ref WritesField, @ref ReadsItems, @ref WritesItems).
 ///          An accessor is only available if the storage grants the access (e.g. no `set_field`
@@ -137,6 +138,15 @@ concept FieldOps =
     (detail::ops_storage_bits<TOps>() > 0) and
     (not DefinesAccess<TOps> or
      requires { typename std::integral_constant<enum access, TOps::access()>; });
+
+/// @brief  The bit field operations provide the write-action bits of their storage, which the
+///         fields with a write action (e.g. `clear()`) need: `one_to_mask()` and `zero_to_mask()`,
+///         as constant `int_type` values.
+template <typename TOps>
+concept WriteActionOps = FieldOps<TOps> and requires {
+    typename std::integral_constant<typename TOps::int_type, TOps::one_to_mask()>;
+    typename std::integral_constant<typename TOps::int_type, TOps::zero_to_mask()>;
+};
 
 namespace detail
 {
@@ -332,5 +342,21 @@ template <typename F>
 concept WritableItems =
     FieldSet<F> and
     requires(F& set, std::size_t index, detail::field_value_t<F> value) { set[index] = value; };
+
+/// @brief  The bit field (or all items of the bit field set) performs the write ACTION through
+///         an F: it has the member function `clear()`, `set()` or `toggle()`.
+template <typename F, enum write_action ACTION>
+concept ActionField = (ACTION == write_action::clear and requires(F& field) { field.clear(); }) or
+                      (ACTION == write_action::set and requires(F& field) { field.set(); }) or
+                      (ACTION == write_action::toggle and requires(F& field) { field.toggle(); });
+
+/// @brief  The items of the bit field set perform the write ACTION through an F: it has the member
+///         function `clear(index)`, `set(index)` or `toggle(index)`.
+template <typename F, enum write_action ACTION>
+concept ActionItems =
+    FieldSet<F> and
+    ((ACTION == write_action::clear and requires(F& set) { set.clear(std::size_t{}); }) or
+     (ACTION == write_action::set and requires(F& set) { set.set(std::size_t{}); }) or
+     (ACTION == write_action::toggle and requires(F& set) { set.toggle(std::size_t{}); }));
 
 } // namespace bitfilled

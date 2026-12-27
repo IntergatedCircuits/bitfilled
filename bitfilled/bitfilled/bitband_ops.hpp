@@ -34,7 +34,10 @@ struct bitband
 
       public:
         using base_ops::access;
+        using base_ops::one_to_mask;
         using base_ops::storage_bits;
+        using base_ops::zero_fill_mask;
+        using base_ops::zero_to_mask;
         using typename base_ops::int_type;
 
       private:
