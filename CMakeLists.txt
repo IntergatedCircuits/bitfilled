@@ -50,6 +50,8 @@ else()
     set(BITFILLED_TESTS_DEFAULT OFF)
 endif()
 option(BITFILLED_TESTS "Enable unit testing" ${BITFILLED_TESTS_DEFAULT})
+# test coverage with GCC or Clang, reported by the bitfilled-coverage target (cmake/coverage.cmake)
+option(BITFILLED_COVERAGE "Measure the test coverage" OFF)
 # cross-compiled with cmake/arm-none-eabi.cmake, see test/qemu/CMakeLists.txt
 option(BITFILLED_QEMU_TESTS "Enable the QEMU tests (Cortex-M4 firmware)" OFF)
 if(BITFILLED_QEMU_TESTS AND NOT CMAKE_CROSSCOMPILING)

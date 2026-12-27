@@ -93,6 +93,17 @@ if(SVD2MMREGMAP_AVAILABLE)
     endif()
 endif()
 
+# coverage of the library by the tests (BITFILLED_COVERAGE, see cmake/coverage.cmake)
+if(BITFILLED_COVERAGE)
+    include(coverage)
+    add_coverage_report(${PROJECT_NAME}-coverage
+        TARGETS ${PROJECT_NAME}-test ${PROJECT_NAME}-index-check-test
+        TESTS ${PROJECT_NAME}-test ${PROJECT_NAME}-index-check-test
+        FILTERS ${HEADER_ROOT}/
+        OUTPUT_DIR ${CMAKE_BINARY_DIR}/coverage
+    )
+endif()
+
 if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     target_compile_options(${PROJECT_NAME}-build-test PUBLIC /W4 /WX /permissive-)
     if(BITFILLED_SINGLE_HEADER_CHECK)
