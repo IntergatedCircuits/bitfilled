@@ -51,9 +51,9 @@ operations of the superclass, so the owner can't be copied.
 
 ## Why can't I use designated initializers?
 
-`owner{.field = 1}` is deprecated, and doesn't compile with GCC: it needs a field constructible from a
-value, and such a field is also created implicitly wherever a value is converted to it, detached from
-its owner. Use the builder, which composes the value at compile time:
+`owner{.field = 1}` would need a field constructible from a value, and such a field would also be
+created implicitly wherever a value is converted to it, detached from its owner. Use the builder,
+which composes the value at compile time:
 
 ```cpp
 constexpr auto b = bitfilled::builder<cfg_t>;

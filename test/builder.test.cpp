@@ -30,9 +30,12 @@ struct host_reg : bitfilled::host_integer<std::uint16_t>
     BF_BITSET(bool, 1, 3, 4) flags BF_BITSET_POSTFIX;
 };
 static_assert(std::is_aggregate_v<host_reg>);
+// a field constructible from a value would be a detached descriptor (e.g. a `5` argument of a
+// field-typed parameter), so designated initializers aren't supported, use bitfilled::builder
+// instead
 static_assert(bitfilled::StatelessField<decltype(host_reg::low)>);
-// deprecated: fields are constructed from a value, for designated initializers
-static_assert(std::is_constructible_v<decltype(host_reg::speed), mode>);
+static_assert(not std::is_convertible_v<int, decltype(host_reg::low)>);
+static_assert(not std::is_constructible_v<decltype(host_reg::speed), mode>);
 
 // a register inheriting the superclass constructors (BF_COPY_SUPERCLASS)
 struct csr : BF_MMREG(std::uint32_t, rw)

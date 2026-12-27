@@ -1,8 +1,8 @@
 # Constructing from field values
 
-An owner is constructed from its field values with its **builder**, also in a constant expression.
-Designated initializers (`owner{.field = 1}`) are deprecated, see the
-[FAQ](../getting-started/faq.md#why-cant-i-use-designated-initializers).
+Fields can't be designated-initialized (`owner{.field = 1}`, see the
+[FAQ](../getting-started/faq.md#why-cant-i-use-designated-initializers)). An owner is constructed from
+its field values with its **builder** instead, also in a constant expression.
 
 `bitfilled::builder<OWNER>` (`bitfilled/builder.hpp`) is a constant object of the owner type, whose
 fields make field values when called, and which constructs an owner from them:

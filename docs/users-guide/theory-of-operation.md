@@ -53,8 +53,8 @@ Everything that follows comes from this design:
 - **Descriptors can't be copied out of their owner.** A copy would be at another address, and would
   access whatever follows it. The copy constructor is private, available only to the owner, through
   the operations that `BF_OWNER` declares (`owned_ops`). See [owners](owners.md).
-- **Descriptors shouldn't be constructed from a value.** That's why designated initializers are
-  deprecated, and the [builder](builder.md) composes values from the descriptor *types* instead.
+- **Descriptors can't be constructed from a value.** That's why designated initializers don't work,
+  and the [builder](builder.md) composes values from the descriptor *types* instead.
 - **Constructing and copying an owner runs no field code.** Descriptors are trivially constructible,
   and the owner's copy constructor copies the storage only. `bitfilled::BitfieldOwner` and
   `bitfilled::StatelessField` check this.

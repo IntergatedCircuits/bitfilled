@@ -348,14 +348,16 @@ concept DefinableSpan = SpansRegisters<TOps, ITEM_COUNT, REG_ITEMS> and
 
 /// @brief  Every bit field descriptor (field, set, view, group array) is an empty, stateless
 ///         member of its owner: constructing or destroying it executes no code, and it can't be
-///         copied or moved out of its owner, as a detached copy would access memory beyond itself.
+///         copied or moved out of its owner, nor constructed from a value, as a detached
+///         descriptor would access memory beyond itself.
 template <typename F>
 concept StatelessField =
     std::is_empty_v<F> and std::is_trivially_default_constructible_v<F> and
     std::is_trivially_destructible_v<F> and not std::is_copy_constructible_v<F> and
     not std::is_constructible_v<F, F&> and not std::is_move_constructible_v<F> and
     not std::is_convertible_v<const F&, F> and not std::is_convertible_v<F&, F> and
-    not std::is_move_assignable_v<F>;
+    not std::is_move_assignable_v<F> and not std::is_constructible_v<F, int> and
+    not std::is_constructible_v<F, bool>;
 
 namespace detail
 {

@@ -187,12 +187,11 @@ struct regbitfield_reference : public T::props_type
 ///          - the copy constructor is only accessible to the owner class (see @ref BF_OWNER),
 ///            so `auto v = obj.field;` or passing a field by value fails to compile instead of
 ///            creating a detached descriptor (convert to the value type instead),
+///          - it can't be constructed from a value either, which would also create a detached
+///            descriptor (construct the owner from field values with @ref builder instead),
 ///          - assignment between bit fields copies the field value, not the descriptor.
 ///          A field with a write ACTION (SVD modifiedWriteValues, e.g. oneToClear) gets the
 ///          corresponding member function (e.g. `clear()`), which writes the trigger value.
-///          The converting constructor only exists to support aggregate initialization of the
-///          containing type (designated initializers), and must not be used otherwise.
-///          It is deprecated, construct the owner from field values with @ref builder instead.
 template <BitfieldValue T, FieldOps TOps, enum access ACCESS, std::size_t FIRST_BIT,
           std::size_t LAST_BIT = FIRST_BIT, enum write_action ACTION = write_action::none>
     requires(DefinableField<T, TOps, FIRST_BIT, LAST_BIT> and
@@ -238,15 +237,6 @@ struct regbitfield
     constexpr static auto size_bits() { return props_type::size_bits(); }
 
     constexpr regbitfield() = default;
-    /// @brief  Only for aggregate initialization of the containing type (deprecated).
-    /// @note   Accepts plain values only (no bit fields, proxies or other classes),
-    ///         so it is never used to convert a bit field into a detached copy of itself.
-    template <BitfieldValue U>
-        requires(writes<false> and std::is_convertible_v<U, T>)
-    constexpr regbitfield(U other)
-    {
-        *this = static_cast<T>(other);
-    }
 
     ~regbitfield() = default;
     regbitfield(regbitfield&) = delete;

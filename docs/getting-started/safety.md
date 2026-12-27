@@ -33,6 +33,7 @@ read whatever memory follows the copy, so every way of detaching one is rejected
 |---|---|---|
 | Copying a field | `auto v = obj.field;` | compile error, read the value instead: `int v = obj.field;` |
 | Passing a field by value | `print(obj.field)` with a template `print(auto v)` | compile error, pass `bitfilled::value_of(obj.field)` |
+| Constructing a field from a value | designated initializers `owner{.field = 1}` | compile error, use the [builder](../users-guide/builder.md) |
 | Copying an owner without `BF_OWNER` | `my_type b = a;` | compile error: declare the owner with `BF_OWNER` / `BF_COPY_SUPERCLASS` |
 
 Copying a field's *value* is allowed: `a.field = b.field;` assigns the value.

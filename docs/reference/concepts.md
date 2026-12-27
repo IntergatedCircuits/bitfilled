@@ -58,7 +58,7 @@ error at the field declaration.
 
 | Concept | Satisfied by |
 |---|---|
-| `StatelessField<F>` | an empty descriptor, trivially constructed and destroyed, that can't be copied or moved |
+| `StatelessField<F>` | an empty descriptor, trivially constructed and destroyed, that can't be copied, moved, or constructed from a value |
 | `Field<F>`, `FieldSet<F>` | a field, a set (possibly cv-qualified) |
 | `ReadableField<F>`, `WritableField<F>` | a field that can be read, written through `F` (e.g. `volatile reg::field_t`) |
 | `ReadableItems<F>`, `WritableItems<F>` | a set whose items can be read, written through `F` |

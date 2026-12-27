@@ -16,9 +16,10 @@ Important constraints when changing or defining containing types:
   these macros need a manual check, e.g. `static_assert(bitfilled::BitfieldOwner<my_type<8>>);`.
 - Field ranges are absolute and may overlap intentionally. Avoid duplicate descriptor types unless
   the resulting layout is checked; different ranges usually produce different descriptor types.
-- Designated initialization of fields (`owner{.field = 1}`) is deprecated, and fails on GCC, as the
-  `[[no_unique_address]]` descriptor has a deleted move constructor. Construct owners from field
-  values with `bitfilled::builder` instead.
+- Fields can't be designated-initialized (`owner{.field = 1}`): a field constructible from a value
+  would be a detached descriptor wherever the value is converted implicitly (e.g. passing `5` to a
+  field-typed parameter), which writes beyond itself. Construct owners from field values with
+  `bitfilled::builder` instead. `StatelessField` rejects descriptors constructible from a value.
 - `BF_OWNER` keeps the owner an aggregate with a narrow interface: constructed from a storage value
   only explicitly (`owner{value}`), assigned from its own type only. `BF_COPY_SUPERCLASS` inherits the
   superclass constructors and assignment operators: implicit construction and assignment from a

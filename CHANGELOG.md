@@ -11,6 +11,11 @@ version may break the API, from 1.0 on the versions follow [Semantic Versioning]
   `using bf_mmr_ops = <operations>;` in the peripheral (or its namespace) instead, which also applies
   to the other register macros.
 
+### Removed
+
+- **Breaking:** bit fields can't be constructed from a value, so owners can't be initialized with
+  designated initializers (`owner{.field = 1}`). Use `bitfilled::builder`.
+
 ## [0.1.0] - 2026-12-27
 
 The first versioned release.
