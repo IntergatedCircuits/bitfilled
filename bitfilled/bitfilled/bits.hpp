@@ -432,9 +432,9 @@ struct regbitfieldset
     ///         significant bits), for constructing the owner from field values:
     ///         `builder<reg>.SET(items)` (see @ref builder_t)
     [[nodiscard]] constexpr field_init<regbitfieldset, whole_props_type>
-    operator()(detail::ops_int_t<TOps> items) const
+    operator()(TOps::int_type items) const
         requires(is_writeable<access_rights> and
-                 (whole_props_type::size_bits() <= value_bits<detail::ops_int_t<TOps>>))
+                 (whole_props_type::size_bits() <= value_bits<typename TOps::int_type>))
     {
         return {items};
     }
@@ -445,9 +445,7 @@ struct regbitfieldset
     static constexpr std::size_t total_bits = ITEM_COUNT * ITEM_SIZE;
     // whether all items fit in the storage integer type, so that they can be copied at once
     // (the item value type might be narrower, e.g. bool)
-    static constexpr bool copy_whole =
-        requires { typename TOps::int_type; } and
-        (total_bits <= value_bits<detail::ops_int_t<TOps>>);
+    static constexpr bool copy_whole = total_bits <= value_bits<typename TOps::int_type>;
     // all items as a single integer field, when they fit in the storage integer type
     static constexpr auto whole_value() noexcept
     {
@@ -480,12 +478,12 @@ struct regbitfieldset
     template <bool VOLATILE>
     static constexpr bool reads_whole =
         copy_whole and is_readable<access_rights> and
-        ReadsField<TOps, detail::ops_int_t<TOps>, OFFSET, OFFSET + total_bits - 1, VOLATILE>;
+        ReadsField<TOps, typename TOps::int_type, OFFSET, OFFSET + total_bits - 1, VOLATILE>;
     /// whether all items can be written at once, from an integer
     template <bool VOLATILE>
     static constexpr bool writes_whole =
         copy_whole and is_writeable<access_rights> and not(VOLATILE and is_once<access_rights>) and
-        WritesField<TOps, detail::ops_int_t<TOps>, OFFSET, OFFSET + total_bits - 1, VOLATILE>;
+        WritesField<TOps, typename TOps::int_type, OFFSET, OFFSET + total_bits - 1, VOLATILE>;
     /// whether the set can be copied from a (non-volatile) set
     template <bool VOLATILE>
     static constexpr bool copies = is_readwrite<access_rights> and

@@ -4,7 +4,6 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include "bitfilled/access.hpp"
 #include "bitfilled/size.hpp"
 #include <type_traits>
@@ -74,48 +73,9 @@ concept ValidWriteMasks =
 // ---------------------------------------------------------------------------------------------
 // bit field operations
 
-namespace detail
-{
-/// @brief  The `int_type` of the bit field operations. Operations without it can exchange values of
-///         any width.
-template <typename TOps>
-struct ops_int
-{
-    using type = std::uint64_t;
-};
-template <typename TOps>
-    requires requires { typename TOps::int_type; }
-struct ops_int<TOps>
-{
-    using type = TOps::int_type;
-};
-template <typename TOps>
-using ops_int_t = ops_int<TOps>::type;
-
-/// @return the `storage_bits()` of the bit field operations. Without it, the storage is as wide as
-///         the operations' `int_type`, or unbounded if that is missing too.
-template <typename TOps>
-constexpr std::size_t ops_storage_bits()
-{
-    if constexpr (requires { TOps::storage_bits(); })
-    {
-        return TOps::storage_bits();
-    }
-    else if constexpr (requires { typename TOps::int_type; })
-    {
-        return value_bits<typename TOps::int_type>;
-    }
-    else
-    {
-        return std::numeric_limits<std::size_t>::max();
-    }
-}
-} // namespace detail
-
 /// @brief  The bit field operations, which the bit field descriptors (@ref regbitfield,
 ///         @ref regbitfieldset, @ref regbitfieldgroups) use to access the storage of their owner.
-/// @details Checked here when present, operations without them are deprecated (the next minor
-///          version requires them):
+/// @details Required, and checked here:
 ///          - `int_type`: the integral type that the operations exchange whole storage
 ///            (or whole bit field set) values in, which also bounds the width of a field,
 ///          - `static constexpr std::size_t storage_bits()`: the number of addressable bits,
@@ -132,11 +92,11 @@ constexpr std::size_t ops_storage_bits()
 ///          for read-only storage), so they must not be required for every field.
 template <typename TOps>
 concept FieldOps =
-    std::is_class_v<TOps> and std::integral<detail::ops_int_t<TOps>> and
-    // the storage width must be a constant expression, as it bounds the field definitions
-    (not requires { TOps::storage_bits(); } or
-     requires { typename std::integral_constant<std::size_t, TOps::storage_bits()>; }) and
-    (detail::ops_storage_bits<TOps>() > 0) and
+    requires {
+        typename TOps::int_type;
+        // the storage width must be a constant expression, as it bounds the field definitions
+        typename std::integral_constant<std::size_t, TOps::storage_bits()>;
+    } and std::integral<typename TOps::int_type> and (TOps::storage_bits() > 0) and
     (not DefinesAccess<TOps> or
      requires { typename std::integral_constant<enum access, TOps::access()>; });
 
@@ -284,7 +244,7 @@ concept BitfieldOwner =
 /// @brief  The bit range [FIRST_BIT, LAST_BIT] is within the storage of the bit field operations.
 template <typename TOps, std::size_t FIRST_BIT, std::size_t LAST_BIT>
 concept BitRangeFitsStorage =
-    FieldOps<TOps> and (FIRST_BIT <= LAST_BIT) and (LAST_BIT < detail::ops_storage_bits<TOps>());
+    FieldOps<TOps> and (FIRST_BIT <= LAST_BIT) and (LAST_BIT < TOps::storage_bits());
 
 /// @brief  A bit field set of ITEM_COUNT items, each ITEM_SIZE bits wide, starting at OFFSET,
 ///         with STRIDE bits from the start of one item to the next,
@@ -294,15 +254,14 @@ template <typename TOps, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::siz
           std::size_t STRIDE = ITEM_SIZE>
 concept ItemsFitStorage =
     FieldOps<TOps> and (ITEM_SIZE > 0) and (ITEM_COUNT > 0) and (STRIDE > 0) and
-    (OFFSET < detail::ops_storage_bits<TOps>()) and
-    (ITEM_SIZE <= detail::ops_storage_bits<TOps>() - OFFSET) and
-    (ITEM_COUNT - 1 <= (detail::ops_storage_bits<TOps>() - OFFSET - ITEM_SIZE) / STRIDE);
+    (OFFSET < TOps::storage_bits()) and (ITEM_SIZE <= TOps::storage_bits() - OFFSET) and
+    (ITEM_COUNT - 1 <= (TOps::storage_bits() - OFFSET - ITEM_SIZE) / STRIDE);
 
 /// @brief  COUNT bit field groups, STRIDE bits apart, start within the storage of the bit field
 ///         operations (the fields of each group are checked against the storage left to them).
 template <typename TOps, std::size_t COUNT, std::size_t STRIDE>
 concept GroupsFitStorage = FieldOps<TOps> and (COUNT > 0) and (STRIDE > 0) and
-                           ((COUNT - 1) <= (detail::ops_storage_bits<TOps>() - 1) / STRIDE);
+                           ((COUNT - 1) <= (TOps::storage_bits() - 1) / STRIDE);
 
 /// @brief  The value type can represent all bits of the bit range [FIRST_BIT, LAST_BIT].
 template <typename T, std::size_t FIRST_BIT, std::size_t LAST_BIT>
@@ -315,7 +274,7 @@ concept BitRangeFitsValue =
 template <typename T, typename TOps, std::size_t FIRST_BIT, std::size_t LAST_BIT>
 concept DefinableField = BitfieldValue<T> and BitRangeFitsStorage<TOps, FIRST_BIT, LAST_BIT> and
                          BitRangeFitsValue<T, FIRST_BIT, LAST_BIT> and
-                         BitRangeFitsValue<detail::ops_int_t<TOps>, FIRST_BIT, LAST_BIT>;
+                         BitRangeFitsValue<typename TOps::int_type, FIRST_BIT, LAST_BIT>;
 
 /// @brief  A bit field set of value type T can be defined with the bit field operations
 ///         (see @ref ItemsFitStorage): the items fit in the storage, and the width of an item fits
@@ -325,7 +284,7 @@ template <typename T, typename TOps, std::size_t ITEM_SIZE, std::size_t ITEM_COU
 concept DefinableItems =
     BitfieldValue<T> and ItemsFitStorage<TOps, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE> and
     BitRangeFitsValue<T, 0, ITEM_SIZE - 1> and
-    BitRangeFitsValue<detail::ops_int_t<TOps>, 0, ITEM_SIZE - 1>;
+    BitRangeFitsValue<typename TOps::int_type, 0, ITEM_SIZE - 1>;
 
 /// @brief  COUNT items (or group array elements), REG_ITEMS of them in each register, fill every
 ///         register of the register array of the operations, and no more: the last register

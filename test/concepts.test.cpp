@@ -66,9 +66,8 @@ struct minimal_ops
     using int_type = std::uint8_t;
     static constexpr std::size_t storage_bits() { return 8; }
 };
-// deprecated: operations without int_type or storage_bits()
-static_assert(FieldOps<no_int_type>);
-static_assert(FieldOps<no_storage_bits>);
+static_assert(not FieldOps<no_int_type>);
+static_assert(not FieldOps<no_storage_bits>);
 static_assert(not FieldOps<non_integral_int_type>);
 static_assert(not FieldOps<runtime_storage_bits>);
 static_assert(not FieldOps<no_storage>);
@@ -82,13 +81,10 @@ concept field_definable = requires { typename bitfield<bool, TOps, 0>; };
 template <typename TOps>
 concept set_definable = requires { typename bitfieldset<bool, TOps, 1, 2>; };
 static_assert(field_definable<minimal_ops> and set_definable<minimal_ops>);
-static_assert(field_definable<no_storage_bits> and set_definable<no_storage_bits>);
-static_assert(field_definable<no_int_type> and set_definable<no_int_type>);
+static_assert(not field_definable<no_storage_bits> and not set_definable<no_storage_bits>);
 static_assert(not field_definable<runtime_storage_bits>);
-// without storage_bits(), the storage is as wide as int_type
-static_assert(BitRangeFitsStorage<no_storage_bits, 0, 7>);
-static_assert(not BitRangeFitsStorage<no_storage_bits, 0, 8>);
-static_assert(not ItemsFitStorage<no_storage_bits, 1, 9, 0>);
+static_assert(not BitRangeFitsStorage<no_storage_bits, 0, 0>);
+static_assert(not ItemsFitStorage<no_storage_bits, 1, 1, 0>);
 
 // ---------------------------------------------------------------------------------------------
 // WriteActionOps
@@ -126,13 +122,14 @@ static_assert(OpsPolicy<base>);
 static_assert(OpsPolicy<bitband<0x4000'0000>>);
 static_assert(OpsPolicy<tagged_policy>);
 static_assert(not OpsPolicy<not_a_policy>);
-static_assert(OpsPolicy<non_ops_policy>); // deprecated: operations without int_type
+static_assert(not OpsPolicy<non_ops_policy>);
 static_assert(not OpsPolicy<base::bitfield_ops<host_integer<std::uint32_t>>>);
 template <typename P>
 concept register_policy = requires { typename mmreg<std::uint32_t, access::rw, P>; };
 template <typename P>
 concept host_policy = requires { typename host_integer<std::uint32_t, P>; };
 static_assert(register_policy<tagged_policy> and host_policy<tagged_policy>);
+static_assert(not register_policy<non_ops_policy> and not host_policy<not_a_policy>);
 
 // ---------------------------------------------------------------------------------------------
 // BitfieldStorage, BitfieldOwner

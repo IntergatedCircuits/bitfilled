@@ -191,7 +191,7 @@ struct packed_integer : public bytes<SIZE, ENDIAN>
 ///         (e.g. for the purpose of adding bitfields to it).
 /// @tparam T: the arithmetic type to wrap
 /// @tparam TOps: the type containing the bitfield_ops type for bitfield operations
-template <Integral T, typename TOps = bitfilled::base>
+template <Integral T, OpsPolicy TOps = bitfilled::base>
 struct host_integer
 {
     using superclass = host_integer;

@@ -78,7 +78,7 @@ struct group_ops
     using owner_type = TGroup<group_ops>;
     /// @brief  The proxy, which holds the group.
     using parent_type = group_reference<TGroup, TOps, ACCESS, COUNT, STRIDE, TStorage, REG_ELEMS>;
-    using int_type = detail::ops_int_t<TOps>;
+    using int_type = TOps::int_type;
 
     /// @return the group's access rights, limited by the storage's: const storage can't be
     ///         written, nor can volatile write-once storage (it is written whole, from a copy)
@@ -99,7 +99,7 @@ struct group_ops
     ///         (of its register)
     static constexpr std::size_t storage_bits()
     {
-        return detail::ops_storage_bits<TOps>() - ((REG_ELEMS - 1) * STRIDE);
+        return TOps::storage_bits() - ((REG_ELEMS - 1) * STRIDE);
     }
 
   private:

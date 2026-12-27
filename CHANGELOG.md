@@ -10,6 +10,9 @@ version may break the API, from 1.0 on the versions follow [Semantic Versioning]
 - **Breaking:** `BF_MMREG(TYPE, ACCESS)` takes no bit field operations argument. Declare
   `using bf_mmr_ops = <operations>;` in the peripheral (or its namespace) instead, which also applies
   to the other register macros.
+- **Breaking:** custom bit field operations must satisfy the `FieldOps` concept, i.e. define `int_type`
+  and `storage_bits()`, and their policy `OpsPolicy`, i.e. a `bitfield_ops<T, ACCESS>` template.
+  Operations derived from `bitfilled::base::bitfield_ops` already do.
 
 ### Removed
 

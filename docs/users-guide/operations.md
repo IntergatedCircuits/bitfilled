@@ -68,7 +68,7 @@ leaves the choice to the build with `--ops-macro`.
 
 A policy is a class with a member template `bitfield_ops<T, ACCESS>`, which provides the operations of
 the storage type `T` with the access rights `ACCESS` (the `OpsPolicy` concept). The operations
-satisfy `FieldOps`. Operations without the required members still work, but are deprecated:
+satisfy `FieldOps`:
 
 | Member | Required | Purpose |
 |---|---|---|

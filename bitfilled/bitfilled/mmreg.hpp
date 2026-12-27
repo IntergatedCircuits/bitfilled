@@ -79,7 +79,7 @@ struct mmr_rw
 ///          with their no-effect value (ONE_TO bits as 0, ZERO_TO bits as 1),
 ///          and the ZERO_FILL bits, which are written as 0.
 ///          The register is only read if a bit outside of the written field needs preserving.
-template <Integral T, enum access ACCESS = access::readwrite, typename TOps = bitfilled::base,
+template <Integral T, enum access ACCESS = access::readwrite, OpsPolicy TOps = bitfilled::base,
           T ONE_TO = 0, T ZERO_TO = 0, T ZERO_FILL = 0>
     requires ValidWriteMasks<ONE_TO, ZERO_TO, ZERO_FILL>
 struct mmreg

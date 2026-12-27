@@ -22,7 +22,7 @@ information its fields need:
 
 ```cpp
 namespace bitfilled {
-  template <Integral T, typename TOps = bitfilled::base>
+  template <Integral T, OpsPolicy TOps = bitfilled::base>
   struct host_integer;
 }
 
@@ -108,7 +108,7 @@ limit:
 
 ```cpp
 namespace bitfilled {
-  template <Integral T, enum access ACCESS = access::readwrite, typename TOps = bitfilled::base,
+  template <Integral T, enum access ACCESS = access::readwrite, OpsPolicy TOps = bitfilled::base,
             T ONE_TO = 0, T ZERO_TO = 0, T ZERO_FILL = 0> // write-action masks
   struct mmreg;
 }

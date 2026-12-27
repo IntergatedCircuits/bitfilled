@@ -168,7 +168,7 @@ constexpr void check_field()
     static_assert((FIRST_BIT > LAST_BIT) or BitRangeFitsValue<TVal, FIRST_BIT, LAST_BIT>,
                   "bit field is wider than its value type");
     static_assert((FIRST_BIT > LAST_BIT) or
-                      BitRangeFitsValue<ops_int_t<TOps>, FIRST_BIT, LAST_BIT>,
+                      BitRangeFitsValue<typename TOps::int_type, FIRST_BIT, LAST_BIT>,
                   "bit field is wider than the integer type of its operations");
 }
 
@@ -188,7 +188,7 @@ constexpr void check_items()
                   "bit field set exceeds the width of its storage");
     static_assert((ITEM_SIZE == 0) or BitRangeFitsValue<TVal, 0, ITEM_SIZE - 1>,
                   "bit field set item is wider than its value type");
-    static_assert((ITEM_SIZE == 0) or BitRangeFitsValue<ops_int_t<TOps>, 0, ITEM_SIZE - 1>,
+    static_assert((ITEM_SIZE == 0) or BitRangeFitsValue<typename TOps::int_type, 0, ITEM_SIZE - 1>,
                   "bit field set item is wider than the integer type of its operations");
 }
 } // namespace detail
