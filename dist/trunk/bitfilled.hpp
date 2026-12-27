@@ -1,5 +1,5 @@
-// bitfilled 0.1.0, single header: https://github.com/IntergatedCircuits/bitfilled
-// Generated from 5efee9b by tools/single_header.py, don't edit.
+// bitfilled 0.2.0, single header: https://github.com/IntergatedCircuits/bitfilled
+// Generated from v0.1.0-5-g5d144bc by tools/single_header.py, don't edit.
 // SPDX-License-Identifier: MPL-2.0
 #pragma once
 // SPDX-License-Identifier: MPL-2.0
@@ -89,7 +89,6 @@ inline constexpr bool is_once = (ACCESS & access::once) != access::none;
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 
 // SPDX-License-Identifier: MPL-2.0
 
@@ -262,48 +261,9 @@ concept ValidWriteMasks =
 // ---------------------------------------------------------------------------------------------
 // bit field operations
 
-namespace detail
-{
-/// @brief  The `int_type` of the bit field operations. Operations without it can exchange values of
-///         any width.
-template <typename TOps>
-struct ops_int
-{
-    using type = std::uint64_t;
-};
-template <typename TOps>
-    requires requires { typename TOps::int_type; }
-struct ops_int<TOps>
-{
-    using type = TOps::int_type;
-};
-template <typename TOps>
-using ops_int_t = ops_int<TOps>::type;
-
-/// @return the `storage_bits()` of the bit field operations. Without it, the storage is as wide as
-///         the operations' `int_type`, or unbounded if that is missing too.
-template <typename TOps>
-constexpr std::size_t ops_storage_bits()
-{
-    if constexpr (requires { TOps::storage_bits(); })
-    {
-        return TOps::storage_bits();
-    }
-    else if constexpr (requires { typename TOps::int_type; })
-    {
-        return value_bits<typename TOps::int_type>;
-    }
-    else
-    {
-        return std::numeric_limits<std::size_t>::max();
-    }
-}
-} // namespace detail
-
 /// @brief  The bit field operations, which the bit field descriptors (@ref regbitfield,
 ///         @ref regbitfieldset, @ref regbitfieldgroups) use to access the storage of their owner.
-/// @details Checked here when present, operations without them are deprecated (the next minor
-///          version requires them):
+/// @details Required, and checked here:
 ///          - `int_type`: the integral type that the operations exchange whole storage
 ///            (or whole bit field set) values in, which also bounds the width of a field,
 ///          - `static constexpr std::size_t storage_bits()`: the number of addressable bits,
@@ -320,11 +280,11 @@ constexpr std::size_t ops_storage_bits()
 ///          for read-only storage), so they must not be required for every field.
 template <typename TOps>
 concept FieldOps =
-    std::is_class_v<TOps> and std::integral<detail::ops_int_t<TOps>> and
-    // the storage width must be a constant expression, as it bounds the field definitions
-    (not requires { TOps::storage_bits(); } or
-     requires { typename std::integral_constant<std::size_t, TOps::storage_bits()>; }) and
-    (detail::ops_storage_bits<TOps>() > 0) and
+    requires {
+        typename TOps::int_type;
+        // the storage width must be a constant expression, as it bounds the field definitions
+        typename std::integral_constant<std::size_t, TOps::storage_bits()>;
+    } and std::integral<typename TOps::int_type> and (TOps::storage_bits() > 0) and
     (not DefinesAccess<TOps> or
      requires { typename std::integral_constant<enum access, TOps::access()>; });
 
@@ -472,7 +432,7 @@ concept BitfieldOwner =
 /// @brief  The bit range [FIRST_BIT, LAST_BIT] is within the storage of the bit field operations.
 template <typename TOps, std::size_t FIRST_BIT, std::size_t LAST_BIT>
 concept BitRangeFitsStorage =
-    FieldOps<TOps> and (FIRST_BIT <= LAST_BIT) and (LAST_BIT < detail::ops_storage_bits<TOps>());
+    FieldOps<TOps> and (FIRST_BIT <= LAST_BIT) and (LAST_BIT < TOps::storage_bits());
 
 /// @brief  A bit field set of ITEM_COUNT items, each ITEM_SIZE bits wide, starting at OFFSET,
 ///         with STRIDE bits from the start of one item to the next,
@@ -482,15 +442,14 @@ template <typename TOps, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::siz
           std::size_t STRIDE = ITEM_SIZE>
 concept ItemsFitStorage =
     FieldOps<TOps> and (ITEM_SIZE > 0) and (ITEM_COUNT > 0) and (STRIDE > 0) and
-    (OFFSET < detail::ops_storage_bits<TOps>()) and
-    (ITEM_SIZE <= detail::ops_storage_bits<TOps>() - OFFSET) and
-    (ITEM_COUNT - 1 <= (detail::ops_storage_bits<TOps>() - OFFSET - ITEM_SIZE) / STRIDE);
+    (OFFSET < TOps::storage_bits()) and (ITEM_SIZE <= TOps::storage_bits() - OFFSET) and
+    (ITEM_COUNT - 1 <= (TOps::storage_bits() - OFFSET - ITEM_SIZE) / STRIDE);
 
 /// @brief  COUNT bit field groups, STRIDE bits apart, start within the storage of the bit field
 ///         operations (the fields of each group are checked against the storage left to them).
 template <typename TOps, std::size_t COUNT, std::size_t STRIDE>
 concept GroupsFitStorage = FieldOps<TOps> and (COUNT > 0) and (STRIDE > 0) and
-                           ((COUNT - 1) <= (detail::ops_storage_bits<TOps>() - 1) / STRIDE);
+                           ((COUNT - 1) <= (TOps::storage_bits() - 1) / STRIDE);
 
 /// @brief  The value type can represent all bits of the bit range [FIRST_BIT, LAST_BIT].
 template <typename T, std::size_t FIRST_BIT, std::size_t LAST_BIT>
@@ -503,7 +462,7 @@ concept BitRangeFitsValue =
 template <typename T, typename TOps, std::size_t FIRST_BIT, std::size_t LAST_BIT>
 concept DefinableField = BitfieldValue<T> and BitRangeFitsStorage<TOps, FIRST_BIT, LAST_BIT> and
                          BitRangeFitsValue<T, FIRST_BIT, LAST_BIT> and
-                         BitRangeFitsValue<detail::ops_int_t<TOps>, FIRST_BIT, LAST_BIT>;
+                         BitRangeFitsValue<typename TOps::int_type, FIRST_BIT, LAST_BIT>;
 
 /// @brief  A bit field set of value type T can be defined with the bit field operations
 ///         (see @ref ItemsFitStorage): the items fit in the storage, and the width of an item fits
@@ -513,7 +472,7 @@ template <typename T, typename TOps, std::size_t ITEM_SIZE, std::size_t ITEM_COU
 concept DefinableItems =
     BitfieldValue<T> and ItemsFitStorage<TOps, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE> and
     BitRangeFitsValue<T, 0, ITEM_SIZE - 1> and
-    BitRangeFitsValue<detail::ops_int_t<TOps>, 0, ITEM_SIZE - 1>;
+    BitRangeFitsValue<typename TOps::int_type, 0, ITEM_SIZE - 1>;
 
 /// @brief  COUNT items (or group array elements), REG_ITEMS of them in each register, fill every
 ///         register of the register array of the operations, and no more: the last register
@@ -536,14 +495,16 @@ concept DefinableSpan = SpansRegisters<TOps, ITEM_COUNT, REG_ITEMS> and
 
 /// @brief  Every bit field descriptor (field, set, view, group array) is an empty, stateless
 ///         member of its owner: constructing or destroying it executes no code, and it can't be
-///         copied or moved out of its owner, as a detached copy would access memory beyond itself.
+///         copied or moved out of its owner, nor constructed from a value, as a detached
+///         descriptor would access memory beyond itself.
 template <typename F>
 concept StatelessField =
     std::is_empty_v<F> and std::is_trivially_default_constructible_v<F> and
     std::is_trivially_destructible_v<F> and not std::is_copy_constructible_v<F> and
     not std::is_constructible_v<F, F&> and not std::is_move_constructible_v<F> and
     not std::is_convertible_v<const F&, F> and not std::is_convertible_v<F&, F> and
-    not std::is_move_assignable_v<F>;
+    not std::is_move_assignable_v<F> and not std::is_constructible_v<F, int> and
+    not std::is_constructible_v<F, bool>;
 
 namespace detail
 {
@@ -960,12 +921,10 @@ concept ActionItems =
 /// where the register is defined: the enclosing classes first (e.g. the peripheral), then the
 /// enclosing namespaces, finally the global default (`::bitfilled::base`).
 /// @param TYPE The underlying type of the register (e.g., uint32_t).
-/// @param ... ACCESS[, OPS]:
-///        ACCESS: the access type (e.g., rw, r, w).
-///        OPS (optional, deprecated): the bit field operations, declare `bf_mmr_ops` instead.
-#define BF_MMREG(TYPE, ...)                                                                        \
+/// @param ACCESS The access type (e.g., rw, r, w).
+#define BF_MMREG(TYPE, ACCESS)                                                                     \
   public                                                                                           \
-    ::bitfilled::detail::mmreg_or_ops<TYPE, bf_mmr_ops, ::bitfilled::access::__VA_ARGS__>
+    ::bitfilled::mmreg<TYPE, ::bitfilled::access::ACCESS, bf_mmr_ops>
 
 /// @brief Macro to define a memory-mapped register type with bitfields, which has bits where
 /// writing triggers an action (SVD modifiedWriteValues), see @ref bitfilled::mmreg.
@@ -1149,7 +1108,7 @@ constexpr void check_field()
     static_assert((FIRST_BIT > LAST_BIT) or BitRangeFitsValue<TVal, FIRST_BIT, LAST_BIT>,
                   "bit field is wider than its value type");
     static_assert((FIRST_BIT > LAST_BIT) or
-                      BitRangeFitsValue<ops_int_t<TOps>, FIRST_BIT, LAST_BIT>,
+                      BitRangeFitsValue<typename TOps::int_type, FIRST_BIT, LAST_BIT>,
                   "bit field is wider than the integer type of its operations");
 }
 
@@ -1169,7 +1128,7 @@ constexpr void check_items()
                   "bit field set exceeds the width of its storage");
     static_assert((ITEM_SIZE == 0) or BitRangeFitsValue<TVal, 0, ITEM_SIZE - 1>,
                   "bit field set item is wider than its value type");
-    static_assert((ITEM_SIZE == 0) or BitRangeFitsValue<ops_int_t<TOps>, 0, ITEM_SIZE - 1>,
+    static_assert((ITEM_SIZE == 0) or BitRangeFitsValue<typename TOps::int_type, 0, ITEM_SIZE - 1>,
                   "bit field set item is wider than the integer type of its operations");
 }
 } // namespace detail
@@ -1900,12 +1859,11 @@ struct regbitfield_reference : public T::props_type
 ///          - the copy constructor is only accessible to the owner class (see @ref BF_OWNER),
 ///            so `auto v = obj.field;` or passing a field by value fails to compile instead of
 ///            creating a detached descriptor (convert to the value type instead),
+///          - it can't be constructed from a value either, which would also create a detached
+///            descriptor (construct the owner from field values with @ref builder instead),
 ///          - assignment between bit fields copies the field value, not the descriptor.
 ///          A field with a write ACTION (SVD modifiedWriteValues, e.g. oneToClear) gets the
 ///          corresponding member function (e.g. `clear()`), which writes the trigger value.
-///          The converting constructor only exists to support aggregate initialization of the
-///          containing type (designated initializers), and must not be used otherwise.
-///          It is deprecated, construct the owner from field values with @ref builder instead.
 template <BitfieldValue T, FieldOps TOps, enum access ACCESS, std::size_t FIRST_BIT,
           std::size_t LAST_BIT = FIRST_BIT, enum write_action ACTION = write_action::none>
     requires(DefinableField<T, TOps, FIRST_BIT, LAST_BIT> and
@@ -1951,15 +1909,6 @@ struct regbitfield
     constexpr static auto size_bits() { return props_type::size_bits(); }
 
     constexpr regbitfield() = default;
-    /// @brief  Only for aggregate initialization of the containing type (deprecated).
-    /// @note   Accepts plain values only (no bit fields, proxies or other classes),
-    ///         so it is never used to convert a bit field into a detached copy of itself.
-    template <BitfieldValue U>
-        requires(writes<false> and std::is_convertible_v<U, T>)
-    constexpr regbitfield(U other)
-    {
-        *this = static_cast<T>(other);
-    }
 
     ~regbitfield() = default;
     regbitfield(regbitfield&) = delete;
@@ -2155,9 +2104,9 @@ struct regbitfieldset
     ///         significant bits), for constructing the owner from field values:
     ///         `builder<reg>.SET(items)` (see @ref builder_t)
     [[nodiscard]] constexpr field_init<regbitfieldset, whole_props_type>
-    operator()(detail::ops_int_t<TOps> items) const
+    operator()(TOps::int_type items) const
         requires(is_writeable<access_rights> and
-                 (whole_props_type::size_bits() <= value_bits<detail::ops_int_t<TOps>>))
+                 (whole_props_type::size_bits() <= value_bits<typename TOps::int_type>))
     {
         return {items};
     }
@@ -2168,9 +2117,7 @@ struct regbitfieldset
     static constexpr std::size_t total_bits = ITEM_COUNT * ITEM_SIZE;
     // whether all items fit in the storage integer type, so that they can be copied at once
     // (the item value type might be narrower, e.g. bool)
-    static constexpr bool copy_whole =
-        requires { typename TOps::int_type; } and
-        (total_bits <= value_bits<detail::ops_int_t<TOps>>);
+    static constexpr bool copy_whole = total_bits <= value_bits<typename TOps::int_type>;
     // all items as a single integer field, when they fit in the storage integer type
     static constexpr auto whole_value() noexcept
     {
@@ -2203,12 +2150,12 @@ struct regbitfieldset
     template <bool VOLATILE>
     static constexpr bool reads_whole =
         copy_whole and is_readable<access_rights> and
-        ReadsField<TOps, detail::ops_int_t<TOps>, OFFSET, OFFSET + total_bits - 1, VOLATILE>;
+        ReadsField<TOps, typename TOps::int_type, OFFSET, OFFSET + total_bits - 1, VOLATILE>;
     /// whether all items can be written at once, from an integer
     template <bool VOLATILE>
     static constexpr bool writes_whole =
         copy_whole and is_writeable<access_rights> and not(VOLATILE and is_once<access_rights>) and
-        WritesField<TOps, detail::ops_int_t<TOps>, OFFSET, OFFSET + total_bits - 1, VOLATILE>;
+        WritesField<TOps, typename TOps::int_type, OFFSET, OFFSET + total_bits - 1, VOLATILE>;
     /// whether the set can be copied from a (non-volatile) set
     template <bool VOLATILE>
     static constexpr bool copies = is_readwrite<access_rights> and
@@ -2786,7 +2733,7 @@ struct group_ops
     using owner_type = TGroup<group_ops>;
     /// @brief  The proxy, which holds the group.
     using parent_type = group_reference<TGroup, TOps, ACCESS, COUNT, STRIDE, TStorage, REG_ELEMS>;
-    using int_type = detail::ops_int_t<TOps>;
+    using int_type = TOps::int_type;
 
     /// @return the group's access rights, limited by the storage's: const storage can't be
     ///         written, nor can volatile write-once storage (it is written whole, from a copy)
@@ -2807,7 +2754,7 @@ struct group_ops
     ///         (of its register)
     static constexpr std::size_t storage_bits()
     {
-        return detail::ops_storage_bits<TOps>() - ((REG_ELEMS - 1) * STRIDE);
+        return TOps::storage_bits() - ((REG_ELEMS - 1) * STRIDE);
     }
 
   private:
@@ -3844,7 +3791,7 @@ struct packed_integer : public bytes<SIZE, ENDIAN>
 ///         (e.g. for the purpose of adding bitfields to it).
 /// @tparam T: the arithmetic type to wrap
 /// @tparam TOps: the type containing the bitfield_ops type for bitfield operations
-template <Integral T, typename TOps = bitfilled::base>
+template <Integral T, OpsPolicy TOps = bitfilled::base>
 struct host_integer
 {
     using superclass = host_integer;
@@ -3949,7 +3896,7 @@ struct mmr_rw
 ///          with their no-effect value (ONE_TO bits as 0, ZERO_TO bits as 1),
 ///          and the ZERO_FILL bits, which are written as 0.
 ///          The register is only read if a bit outside of the written field needs preserving.
-template <Integral T, enum access ACCESS = access::readwrite, typename TOps = bitfilled::base,
+template <Integral T, enum access ACCESS = access::readwrite, OpsPolicy TOps = bitfilled::base,
           T ONE_TO = 0, T ZERO_TO = 0, T ZERO_FILL = 0>
     requires ValidWriteMasks<ONE_TO, ZERO_TO, ZERO_FILL>
 struct mmreg
@@ -4059,13 +4006,6 @@ struct mmreg
 
     BITFILLED_OPS_FORWARDING
 };
-
-namespace detail
-{
-/// @brief  The register of @ref BF_MMREG, whose bit field operations are optional.
-template <Integral T, typename TDefaultOps, enum access ACCESS, typename TOps = TDefaultOps>
-using mmreg_or_ops = mmreg<T, ACCESS, TOps>;
-} // namespace detail
 
 /// @brief  The reserved space of SIZE elements of WIDTH bytes between the registers of a register
 ///         map, declared with @ref BF_MMREG_RESERVED.
@@ -4777,7 +4717,7 @@ struct regbitfieldspan
 ///         (checked by the tests). Before 1.0, a minor version may break the API.
 
 #define BITFILLED_VERSION_MAJOR 0
-#define BITFILLED_VERSION_MINOR 1
+#define BITFILLED_VERSION_MINOR 2
 #define BITFILLED_VERSION_PATCH 0
 
 /// @brief  The version as a single number to compare: 10000 * major + 100 * minor + patch,
