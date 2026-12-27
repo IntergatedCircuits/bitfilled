@@ -14,6 +14,7 @@ struct ipv4_header : bitfilled::bytes<20, std::endian::big>
     BF_BITS(std::uint8_t, 0, 3) version;
     BF_BITS(std::uint8_t, 4, 7) ihl;
     BF_BITS(std::uint8_t, 8, 13) dscp;
+    BF_BITS(std::uint8_t, 14, 15) ecn;
     BF_BITS(std::uint16_t, 16, 31) total_length;
     BF_BITS(std::uint16_t, 32, 47) identification;
     BF_BITS(bool, 49) dont_fragment;
