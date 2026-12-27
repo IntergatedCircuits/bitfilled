@@ -34,6 +34,9 @@ struct bitband
 
       public:
         using base_ops::access;
+        using base_ops::compose_field;
+        using base_ops::compose_item;
+        using base_ops::initial_value;
         using base_ops::one_to_mask;
         using base_ops::storage_bits;
         using base_ops::zero_fill_mask;

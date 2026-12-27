@@ -86,6 +86,13 @@ copy_cv_t<TDescriptor&, TOwner> descriptor_owner(TDescriptor& descriptor)
     return *static_cast<std::add_pointer_t<copy_cv_t<TDescriptor, TOwner>>>(
         static_cast<std::add_pointer_t<copy_cv_t<TDescriptor, void>>>(&descriptor));
 }
+
+/// @brief  Selects the constructor of the storage types that takes a whole storage value,
+///         composed from bit field values (see @ref builder_t).
+struct storage_value_tag
+{
+    explicit storage_value_tag() = default;
+};
 } // namespace detail
 
 /// @brief  The access rights of a bit field are limited by the access rights of its storage.
@@ -335,6 +342,30 @@ struct base
             {
                 return int_type{};
             }
+        }
+
+        /// @return the storage value that a composed value starts from (see @ref builder_t):
+        ///         a field write without reading, the action bits with their no-effect value
+        static constexpr int_type initial_value() { return zero_to_mask(); }
+        /// @brief  Inserts a field's value in a composed storage value, without accessing memory.
+        template <std::size_t FIRST_BIT, std::size_t LAST_BIT>
+        static constexpr void compose_field(int_type& storage,
+                                            bitfield_props<FIRST_BIT, LAST_BIT> /*props*/,
+                                            int_type value)
+        {
+            storage = bitfield_props<FIRST_BIT, LAST_BIT>::insert_field(storage, value);
+        }
+        /// @brief  Inserts an item's value in a composed storage value, without accessing memory.
+        template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
+                  std::size_t STRIDE>
+        static constexpr void
+        compose_item(int_type& storage,
+                     regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE> /*props*/,
+                     std::size_t index, int_type value)
+        {
+            using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>;
+            props::check_index(index);
+            storage = props::insert_field(storage, value, index);
         }
 
       protected:

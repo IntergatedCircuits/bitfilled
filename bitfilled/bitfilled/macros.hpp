@@ -208,7 +208,9 @@
 /// only allow their owner to copy them, so that the owner remains (trivially) copy constructible,
 /// while copying a bit field descriptor out of its owner (e.g. `auto v = obj.field;`) fails to
 /// compile. Without an owner, the class containing bit fields is not copy constructible.
-/// The class remains an aggregate.
+/// The class remains an aggregate, with a narrower interface than @ref BF_COPY_SUPERCLASS gives:
+/// it is constructed from a storage value only explicitly (`owner{value}`, or from field values
+/// with @ref bitfilled::builder), and it is assigned from objects of its own type only.
 /// The class must not add storage to its superclass, which is checked at compile time
 /// (see @ref BF_OWNER_SIZE_CHECK).
 /// @param CLASS the current class name
@@ -235,16 +237,12 @@
 /// @brief Declare the current class as the owner of its bit fields (see @ref BF_OWNER),
 /// and inherit the superclass constructors and assignment operators.
 /// @details Intended for subclasses of a type that defines a `superclass` alias, such as
-/// `host_integer`. Without this macro, a derived type can remain an aggregate. GCC rejects
-/// designated initialization of `BF_BITS` members in that case because those members are
-/// `[[no_unique_address]]` bitfield descriptors with a deleted move constructor.
-///
-/// Inheriting constructors makes the derived type non-aggregate, so designated initializers are
-/// unavailable. The inherited base constructor can initialize the underlying value, after which
-/// bitfields can be assigned normally. None of the constructors run bit field code, as the bit
-/// field descriptors are trivially constructed. The inherited assignment operator also allows
-/// assigning a volatile source object to a non-volatile destination; it does not make a volatile
-/// destination assignable from a non-volatile source.
+/// `host_integer`. The class is then used like its superclass: it is constructed and assigned
+/// from a storage value (`reg = 5;`, also implicitly converted from one), and a register copy
+/// can take a snapshot of a volatile register (`copy = PERIPH.REG;`), which it doesn't make
+/// assignable from a non-volatile source. The same conversions also allow assigning an owner of
+/// another type with the same storage type. None of the constructors run bit field code, as the
+/// bit field descriptors are trivially constructed. The class isn't an aggregate.
 /// @param CLASS the current class name
 #define BF_COPY_SUPERCLASS(CLASS)                                                                  \
     BF_OWNER(CLASS)                                                                                \

@@ -148,6 +148,19 @@ concept WriteActionOps = FieldOps<TOps> and requires {
     typename std::integral_constant<typename TOps::int_type, TOps::zero_to_mask()>;
 };
 
+/// @brief  The bit field operations compose storage values from bit field values, without accessing
+///         memory, so that an owner can be constructed from its field values in a constant
+///         expression (see @ref builder_t): `initial_value()` is the storage value of no fields,
+///         `compose_field(storage, props, value)` and `compose_item(storage, props, index, value)`
+///         insert a field's or an item's `int_type` value into a (non-const) storage value.
+///         The accessors are templates of the field's bit range, so only `initial_value()` is
+///         checked here.
+template <typename TOps>
+concept ComposingOps = FieldOps<TOps> and requires {
+    { TOps::initial_value() } -> std::copyable;
+    typename std::integral_constant<bool, (TOps::initial_value(), true)>;
+};
+
 namespace detail
 {
 /// @brief  The location properties as the operations take them (volatile for volatile owners).

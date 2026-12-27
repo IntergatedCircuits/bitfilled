@@ -6,6 +6,7 @@ target_sources(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}/base_ops.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}/bitband_ops.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}/bits.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}/builder.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}/bytes.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}/concepts.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}/group.hpp

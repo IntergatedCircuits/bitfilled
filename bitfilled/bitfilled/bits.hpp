@@ -42,6 +42,56 @@ struct write_action_bits
 };
 } // namespace detail
 
+/// @brief  The value of a bit field, or of all items of a bit field set, for constructing the
+///         field's owner from field values (see @ref builder_t), made by calling the field
+///         on the owner's builder: `b.FIELD(value)`, `b.SET(items)`.
+/// @tparam F: the field descriptor
+/// @tparam TProps: the location of the value
+template <typename F, typename TProps>
+struct field_init
+{
+    using field_type = F;
+    /// @brief  The value occupies a bit range known at compile time, which must not overlap with
+    ///         the other initialized fields.
+    static constexpr bool fixed_range = true;
+    static constexpr std::size_t first_bit = TProps::offset();
+    static constexpr std::size_t last_bit = TProps::offset() + TProps::size_bits() - 1;
+
+    F::ops_type::int_type value;
+
+    /// @brief  Inserts the value in a storage value composed by the operations TOps.
+    template <typename TOps, typename TStorage>
+    constexpr void apply(TStorage& storage) const
+    {
+        TOps::compose_field(storage, TProps{}, value);
+    }
+};
+
+/// @brief  The value of an item of a bit field set, for constructing the set's owner from field
+///         values (see @ref builder_t), made by calling the set on the owner's builder:
+///         `b.SET(index, value)`.
+/// @tparam F: the bit field set descriptor
+template <typename F>
+struct item_init
+{
+    using field_type = F;
+    /// @brief  The item's bit range depends on its index, it isn't checked for overlaps.
+    static constexpr bool fixed_range = false;
+    static constexpr std::size_t first_bit = 0;
+    static constexpr std::size_t last_bit = 0;
+
+    std::size_t index;
+    F::ops_type::int_type value;
+
+    /// @brief  Inserts the value in a storage value composed by the operations TOps
+    ///         (checking the index with @ref BITFILLED_ASSERT).
+    template <typename TOps, typename TStorage>
+    constexpr void apply(TStorage& storage) const
+    {
+        TOps::compose_item(storage, typename F::props_type{}, index, value);
+    }
+};
+
 /// @brief  Proxy to a single bit field (set item), returned by bit field set indexing
 ///         (and by bit field assignment when BITFILLED_ASSIGN_RETURNS_REF is enabled).
 ///         Unlike the bit field descriptors, it refers to its storage explicitly, so it can be
@@ -134,10 +184,11 @@ struct regbitfield_reference : public T::props_type
 ///            so `auto v = obj.field;` or passing a field by value fails to compile instead of
 ///            creating a detached descriptor (convert to the value type instead),
 ///          - assignment between bit fields copies the field value, not the descriptor.
-///          The converting constructor only exists to support aggregate initialization of the
-///          containing type (designated initializers), and must not be used otherwise.
 ///          A field with a write ACTION (SVD modifiedWriteValues, e.g. oneToClear) gets the
 ///          corresponding member function (e.g. `clear()`), which writes the trigger value.
+///          The converting constructor only exists to support aggregate initialization of the
+///          containing type (designated initializers), and must not be used otherwise.
+///          It is deprecated, construct the owner from field values with @ref builder instead.
 template <BitfieldValue T, FieldOps TOps, enum access ACCESS, std::size_t FIRST_BIT,
           std::size_t LAST_BIT = FIRST_BIT, enum write_action ACTION = write_action::none>
     requires(DefinableField<T, TOps, FIRST_BIT, LAST_BIT> and
@@ -183,7 +234,7 @@ struct regbitfield
     constexpr static auto size_bits() { return props_type::size_bits(); }
 
     constexpr regbitfield() = default;
-    /// @brief  Only for aggregate initialization of the containing type.
+    /// @brief  Only for aggregate initialization of the containing type (deprecated).
     /// @note   Accepts plain values only (no bit fields, proxies or other classes),
     ///         so it is never used to convert a bit field into a detached copy of itself.
     template <BitfieldValue U>
@@ -197,6 +248,19 @@ struct regbitfield
     regbitfield(regbitfield&) = delete;
     regbitfield(regbitfield&&) = delete;
     regbitfield& operator=(regbitfield&&) = delete;
+
+    /// @return the field's value, for constructing the owner from field values, called on the
+    ///         owner's builder: `builder<reg>.construct(builder<reg>.FIELD(value), ...)`
+    ///         (see @ref builder_t)
+    /// @details Only available on const owners, which can't be written, so it can't be mistaken
+    ///          for a write: it is deleted on non-const owners, and missing on volatile ones.
+    [[nodiscard]] constexpr field_init<regbitfield, props_type> operator()(T value) const
+        requires(is_writeable<access_rights>)
+    {
+        return {static_cast<TOps::int_type>(value)};
+    }
+    template <typename... TArgs>
+    void operator()(TArgs&&...) = delete;
 
     BITFILLED_ASSIGN_RETURN_DECL(auto)
     operator=(T other)
@@ -344,6 +408,8 @@ struct regbitfieldset
     using value_type = T;
     using ops_type = TOps;
     using props_type = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET>;
+    /// @brief  The location of all items, as a single bit field (item 0 in the lowest bits).
+    using whole_props_type = bitfield_props<OFFSET, OFFSET + (ITEM_COUNT * ITEM_SIZE) - 1>;
     static constexpr bool dynamic_index = true;
 
     /// @return the effective access rights (the field's declared rights, limited by the storage's)
@@ -357,6 +423,29 @@ struct regbitfieldset
     regbitfieldset(regbitfieldset&) = delete;
     regbitfieldset(regbitfieldset&&) = delete;
     regbitfieldset& operator=(regbitfieldset&&) = delete;
+
+    /// @return an item's value, for constructing the owner from field values, called on the
+    ///         owner's builder: `builder<reg>.SET(index, value)` (see @ref builder_t)
+    /// @details Only available on const owners, like the call operator of @ref regbitfield.
+    ///          The index is checked by @ref BITFILLED_ASSERT when the value is composed
+    ///          (a compile error in a constant expression).
+    [[nodiscard]] constexpr item_init<regbitfieldset> operator()(std::size_t index, T value) const
+        requires(is_writeable<access_rights>)
+    {
+        return {.index = index, .value = static_cast<TOps::int_type>(value)};
+    }
+    /// @return the value of all items, from an integer holding the items (item 0 in the least
+    ///         significant bits), for constructing the owner from field values:
+    ///         `builder<reg>.SET(items)` (see @ref builder_t)
+    [[nodiscard]] constexpr field_init<regbitfieldset, whole_props_type>
+    operator()(detail::ops_int_t<TOps> items) const
+        requires(is_writeable<access_rights> and
+                 (whole_props_type::size_bits() <= value_bits<detail::ops_int_t<TOps>>))
+    {
+        return {items};
+    }
+    template <typename... TArgs>
+    void operator()(TArgs&&...) = delete;
 
   private:
     static constexpr std::size_t total_bits = ITEM_COUNT * ITEM_SIZE;

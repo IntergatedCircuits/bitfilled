@@ -353,6 +353,32 @@ struct bytes_ops
   protected:
     using codec = detail::byte_codec<T::endianness>;
 
+  public:
+    /// @return the storage value that a composed value starts from (see @ref builder_t): zero bytes
+    static constexpr auto initial_value() { return std::array<std::uint8_t, T::size()>{}; }
+    /// @brief  Inserts a field's value in a composed storage value, without accessing memory.
+    template <std::size_t FIRST_BIT, std::size_t LAST_BIT>
+    static constexpr void compose_field(std::span<std::uint8_t> storage,
+                                        bitfield_props<FIRST_BIT, LAST_BIT> /*props*/,
+                                        int_type value)
+    {
+        using word = codec::template layout<FIRST_BIT, LAST_BIT>::word;
+        codec::template write<FIRST_BIT, LAST_BIT>(storage, static_cast<word>(value));
+    }
+    /// @brief  Inserts an item's value in a composed storage value, without accessing memory.
+    template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET, std::size_t STRIDE>
+    static constexpr void
+    compose_item(std::span<std::uint8_t> storage,
+                 regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE> /*props*/,
+                 std::size_t index, int_type value)
+    {
+        using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>;
+        props::check_index(index);
+        codec::template write<ITEM_SIZE, items_layout<ITEM_SIZE, OFFSET, STRIDE>()>(
+            storage, props::offset(index), static_cast<detail::bytes_word_t<ITEM_SIZE>>(value));
+    }
+
+  protected:
     template <std::size_t ITEM_SIZE, std::size_t OFFSET, std::size_t STRIDE>
     static constexpr detail::item_layout items_layout()
     {
@@ -465,6 +491,8 @@ struct bytes
 
     constexpr bytes() = default;
     constexpr explicit bytes(const array_type& arr) : storage(arr) {}
+    /// @brief  Takes a storage value composed from bit field values (see @ref builder_t).
+    constexpr bytes(detail::storage_value_tag /*unused*/, const array_type& arr) : storage(arr) {}
     // NOLINTNEXTLINE
     constexpr explicit bytes(const std::uint8_t (&arr)[SIZE])
     {

@@ -163,6 +163,11 @@ struct packed_integer : public bytes<SIZE, ENDIAN>
     {}
     // NOLINTNEXTLINE
     constexpr explicit packed_integer(const sized_unsigned_t<1> (&arr)[SIZE]) : bytes_type(arr) {}
+    /// @brief  Takes a storage value composed from bit field values (see @ref builder_t).
+    constexpr packed_integer(detail::storage_value_tag tag,
+                             const std::array<sized_unsigned_t<1>, SIZE>& arr)
+        : bytes_type(tag, arr)
+    {}
 
     constexpr packed_integer& operator=(value_type value)
     {
@@ -195,6 +200,8 @@ struct host_integer
 
     constexpr host_integer() = default;
     constexpr host_integer(T v) : raw_(v) {}
+    /// @brief  Takes a storage value composed from bit field values (see @ref builder_t).
+    constexpr host_integer(detail::storage_value_tag /*unused*/, T v) : raw_(v) {}
     constexpr host_integer& operator=(T other)
     {
         raw_ = other;

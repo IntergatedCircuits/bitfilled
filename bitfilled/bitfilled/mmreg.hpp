@@ -111,6 +111,11 @@ struct mmreg
         raw = other;
     }
 
+    /// @brief  Takes a storage value composed from bit field values (see @ref builder_t),
+    ///         which is also available to registers that can't be constructed from a value
+    ///         (e.g. write-once registers, whose fields are composed before the single store).
+    constexpr mmreg(detail::storage_value_tag /*unused*/, T value) { raw = value; }
+
     ~mmreg() = default;
     mmreg(mmreg&&) = delete;
     mmreg& operator=(mmreg&&) = delete;
