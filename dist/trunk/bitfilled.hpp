@@ -1,5 +1,5 @@
 // bitfilled 0.2.0, single header: https://github.com/IntergatedCircuits/bitfilled
-// Generated from v0.1.0-5-g5d144bc by tools/single_header.py, don't edit.
+// Generated from v0.1.0-6-g7cec144 by tools/single_header.py, don't edit.
 // SPDX-License-Identifier: MPL-2.0
 #pragma once
 // SPDX-License-Identifier: MPL-2.0
