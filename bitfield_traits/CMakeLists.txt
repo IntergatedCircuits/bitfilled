@@ -14,4 +14,8 @@ target_include_directories(bitfield_traits
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/bitfield_traits>
 )
 
-target_compile_features(bitfield_traits INTERFACE cxx_std_20)
+# users inherit the C++20 requirement, unless the toolchain forces the compiler (e.g. the MCUXpresso
+# SDK): CMake knows no compile features then, and the requirement would fail at generate time
+if(CMAKE_CXX_COMPILE_FEATURES)
+    target_compile_features(bitfield_traits INTERFACE cxx_std_20)
+endif()

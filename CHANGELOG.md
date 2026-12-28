@@ -25,6 +25,11 @@ version may break the API, from 1.0 on the versions follow [Semantic Versioning]
 - **Breaking:** the bit field traits `has_padding_field`, which the standard guarantees, and
   `overflow_wraps`.
 
+### Fixed
+
+- CMake: configuring with a toolchain that forces the compiler (e.g. the MCUXpresso SDK) failed with
+  "No known features for CXX compiler".
+
 ## [0.1.0] - 2026-12-27
 
 The first versioned release.
