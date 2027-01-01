@@ -20,6 +20,7 @@ masks.
 | [Quick start](getting-started/quick-start.md) | add bitfilled to a CMake project and define your first fields |
 | [Look and feel](getting-started/look-and-feel.md) | compare bitfilled with standard bit fields, mask macros and byte shifting |
 | [Safety features](getting-started/safety.md) | see which mistakes are compile errors |
+| [Avoiding register bugs](getting-started/register-bugs.md) | see which driver bugs register types prevent, with real fixes as examples |
 | [Installation](getting-started/installation.md) | use bitfilled from CMake, the single header, Zephyr or MCUXpresso |
 | [Compiler support](getting-started/compiler-support.md) | know what works on GCC, Clang and MSVC |
 | [FAQ](getting-started/faq.md) | find out why a line doesn't compile |
