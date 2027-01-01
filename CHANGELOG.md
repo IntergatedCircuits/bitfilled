@@ -5,6 +5,8 @@ version may break the API, from 1.0 on the versions follow [Semantic Versioning]
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+
 ### Added
 
 - `atomic_storage`: bit fields shared between threads, or with an interrupt handler. Its fields have
@@ -97,5 +99,6 @@ These are removed in the next minor version:
   trigger the write actions of other bits.
 - Register maps with `BF_MMREG_RESERVED` gaps can be constructed.
 
-[Unreleased]: https://github.com/IntergatedCircuits/bitfilled/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/IntergatedCircuits/bitfilled/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/IntergatedCircuits/bitfilled/releases/tag/v0.2.0
 [0.1.0]: https://github.com/IntergatedCircuits/bitfilled/releases/tag/v0.1.0

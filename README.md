@@ -105,7 +105,7 @@ With CMake:
 
 ```cmake
 include(FetchContent)
-FetchContent_Declare(bitfilled GIT_REPOSITORY https://github.com/IntergatedCircuits/bitfilled.git GIT_TAG v0.1.0)
+FetchContent_Declare(bitfilled GIT_REPOSITORY https://github.com/IntergatedCircuits/bitfilled.git GIT_TAG v0.2.0)
 FetchContent_MakeAvailable(bitfilled)
 target_link_libraries(my_target PRIVATE bitfilled::bitfilled)
 ```

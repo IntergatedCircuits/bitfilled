@@ -15,7 +15,7 @@ The library target is `bitfilled::bitfilled`. A second, independent target,
 include(FetchContent)
 FetchContent_Declare(bitfilled
     GIT_REPOSITORY https://github.com/IntergatedCircuits/bitfilled.git
-    GIT_TAG v0.1.0 # or main
+    GIT_TAG v0.2.0 # or main
 )
 FetchContent_MakeAvailable(bitfilled)
 target_link_libraries(my_target PRIVATE bitfilled::bitfilled)
@@ -24,7 +24,7 @@ target_link_libraries(my_target PRIVATE bitfilled::bitfilled)
 ### CPM
 
 ```cmake
-CPMAddPackage("gh:IntergatedCircuits/bitfilled@0.1.0")
+CPMAddPackage("gh:IntergatedCircuits/bitfilled@0.2.0")
 target_link_libraries(my_target PRIVATE bitfilled::bitfilled)
 ```
 
@@ -96,7 +96,7 @@ manifest:
   projects:
     - name: bitfilled
       url: https://github.com/IntergatedCircuits/bitfilled
-      revision: v0.1.0
+      revision: v0.2.0
       path: modules/lib/bitfilled
 ```
 
