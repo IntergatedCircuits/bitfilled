@@ -113,6 +113,9 @@ cmake --build build/qemu
 ctest --test-dir build/qemu --output-on-failure
 ```
 
+`test/package/` is a separate project that uses the library as an installed package
+(`find_package`) and as a subdirectory, built and run by the `bitfilled-package-*-test` tests.
+
 From WSL, `tools/wsl-msvc.sh` builds and tests with the MSVC toolchain of the Windows host
 (Visual Studio 2022+ with the C++ workload, x64 or ARM64 host), in a build tree under
 `%LOCALAPPDATA%\bitfilled` (`cmd.exe` can't use WSL paths as working directory).

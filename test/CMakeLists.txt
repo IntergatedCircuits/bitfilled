@@ -74,6 +74,27 @@ target_link_libraries(${PROJECT_NAME}-index-check-test
 )
 add_test(NAME ${PROJECT_NAME}-index-check-test COMMAND ${PROJECT_NAME}-index-check-test)
 
+# a separate project that uses the library as an installed package, and as a subdirectory
+foreach(PACKAGE_MODE install subdirectory)
+    if(PACKAGE_MODE STREQUAL "install" AND NOT BITFILLED_INSTALL)
+        continue()
+    endif()
+    add_test(NAME ${PROJECT_NAME}-package-${PACKAGE_MODE}-test
+        COMMAND ${CMAKE_COMMAND}
+            -DMODE=${PACKAGE_MODE}
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/package-${PACKAGE_MODE}
+            -DBITFILLED_BINARY_DIR=${PROJECT_BINARY_DIR}
+            -DVERSION=${PROJECT_VERSION}
+            # a build type is needed to select the configuration, if the build tree has none
+            -DCONFIG=$<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,Release>
+            -DGENERATOR=${CMAKE_GENERATOR}
+            -DGENERATOR_PLATFORM=${CMAKE_GENERATOR_PLATFORM}
+            -DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}
+            -DCXX_COMPILER=${CMAKE_CXX_COMPILER}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/package/run.cmake
+    )
+endforeach()
+
 # golden output tests of the SVD register map generator
 include(svd2mmregmap)
 bitfilled_svd2mmregmap_available(SVD2MMREGMAP_AVAILABLE)

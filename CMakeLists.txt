@@ -54,6 +54,8 @@ else()
     set(BITFILLED_TESTS_DEFAULT OFF)
 endif()
 option(BITFILLED_TESTS "Enable unit testing" ${BITFILLED_TESTS_DEFAULT})
+# the SVD generator's tests and example are skipped without the cmsis-svd python package, unless:
+option(BITFILLED_REQUIRE_SVD_TESTS "Fail without cmsis-svd, instead of skipping its tests" OFF)
 # test coverage with GCC or Clang, reported by the bitfilled-coverage target (cmake/coverage.cmake)
 option(BITFILLED_COVERAGE "Measure the test coverage" OFF)
 # cross-compiled with cmake/arm-none-eabi.cmake, see test/qemu/CMakeLists.txt

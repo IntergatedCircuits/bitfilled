@@ -27,7 +27,10 @@ The test suite (`test/`, with [boost.ut](https://github.com/boost-ext/ut)) conta
 - the single header check (`bitfilled-single-header-check`), when `quom` is installed
   (`pip install -r tools/requirements-single-header.txt`);
 - the SVD generator's golden output tests, when `cmsis-svd` is installed
-  (`pip install -r tools/requirements.txt`);
+  (`pip install -r tools/requirements.txt`); CI sets `BITFILLED_REQUIRE_SVD_TESTS`, which makes its
+  absence an error;
+- the package tests (`bitfilled-package-install-test`, `bitfilled-package-subdirectory-test`): the
+  project in `test/package/`, which uses bitfilled with `find_package` and `add_subdirectory`;
 - the [examples](examples.md), which run as tests that match their whole output.
 
 ### Firmware tests on QEMU

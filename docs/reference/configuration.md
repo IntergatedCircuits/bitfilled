@@ -32,6 +32,7 @@ check:
 | `BITFILLED_INSTALL` | on when top-level | generate the install rules and the CMake package |
 | `BITFILLED_TESTS` | on when top-level and not cross-compiling | build the unit tests (`test/`) |
 | `BITFILLED_EXAMPLES` | on when top-level | build the examples (`example/`), and run the host ones as tests |
+| `BITFILLED_REQUIRE_SVD_TESTS` | off | fail without the `cmsis-svd` Python package, instead of skipping the SVD generator's tests and example (used in CI) |
 | `BITFILLED_COVERAGE` | off | measure the test coverage (GCC or Clang), reported by the `bitfilled-coverage` target |
 | `BITFILLED_QEMU_TESTS` | off | build the Cortex-M4 firmware tests, run on QEMU; needs the `cmake/arm-none-eabi.cmake` toolchain |
 

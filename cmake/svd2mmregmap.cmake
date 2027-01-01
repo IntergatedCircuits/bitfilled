@@ -14,6 +14,7 @@ endfunction()
 
 # bitfilled_svd2mmregmap_available(<var>)
 # Sets <var> to whether the generator can run (Python 3 with cmsis-svd), and reports once if not.
+# That's an error with BITFILLED_REQUIRE_SVD_TESTS, so that CI can't skip what needs it.
 function(bitfilled_svd2mmregmap_available VAR)
     get_property(CHECKED GLOBAL PROPERTY BITFILLED_SVD2MMREGMAP_CHECKED SET)
     if(NOT CHECKED)
@@ -27,6 +28,10 @@ function(bitfilled_svd2mmregmap_available VAR)
             endif()
         endif()
         if(NOT AVAILABLE)
+            if(BITFILLED_REQUIRE_SVD_TESTS)
+                message(FATAL_ERROR "BITFILLED_REQUIRE_SVD_TESTS needs Python 3 with the cmsis-svd "
+                    "package: pip install -r tools/requirements.txt")
+            endif()
             message(STATUS "Python cmsis-svd package not found, svd2mmregmap disabled")
         endif()
         set_property(GLOBAL PROPERTY BITFILLED_SVD2MMREGMAP_CHECKED ${AVAILABLE})
