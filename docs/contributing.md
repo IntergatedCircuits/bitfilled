@@ -11,6 +11,23 @@ it before changing the library.
 ## Building and testing
 
 ```sh
+cmake --workflow --preset gcc
+```
+
+This configures, builds and tests in `build/gcc`. The steps can also be run one by one:
+
+```sh
+cmake --preset gcc
+cmake --build --preset gcc
+ctest --preset gcc
+```
+
+The presets are `gcc`, `clang`, [`qemu`](#firmware-tests-on-qemu) and [`coverage`](#coverage)
+(`CMakePresets.json`, needs CMake 3.25). To change one, e.g. to use `clang++-20`, define a preset that
+inherits it in `CMakeUserPresets.json`, which git ignores. Older CMake versions (from 3.21) build
+without them:
+
+```sh
 cmake -S . -B build/gcc -DCMAKE_CXX_COMPILER=g++
 cmake --build build/gcc
 ctest --test-dir build/gcc --output-on-failure
@@ -40,9 +57,7 @@ see: the bus accesses of field writes (skipped reads, write-1-to-clear flags kep
 emulated Cortex-M4, and atomic storage shared with an interrupt handler. They need `arm-none-eabi-gcc`, `qemu-system-arm` and Python 3:
 
 ```sh
-cmake -S . -B build/qemu --toolchain cmake/arm-none-eabi.cmake -DBITFILLED_QEMU_TESTS=ON
-cmake --build build/qemu
-ctest --test-dir build/qemu --output-on-failure
+cmake --workflow --preset qemu
 ```
 
 The expected accesses of each case are in `test/qemu/check_trace.py`, keep them in sync with the
@@ -59,8 +74,7 @@ build, and ctest arguments after `--`.
 With GCC or Clang, gcovr 8 or later (and `llvm-cov` with Clang):
 
 ```sh
-cmake -S . -B build/coverage -DBITFILLED_COVERAGE=ON
-cmake --build build/coverage --target bitfilled-coverage
+cmake --workflow --preset coverage
 ```
 
 The report is in `build/coverage/coverage/` (`index.html`, Cobertura `coverage.xml`).

@@ -1,5 +1,9 @@
 # ~~Bitfield~~ Bitfilled support for C++
 
+[![CMake](https://github.com/IntergatedCircuits/bitfilled/actions/workflows/cmake-multi-platform.yml/badge.svg?branch=main)](https://github.com/IntergatedCircuits/bitfilled/actions/workflows/cmake-multi-platform.yml)
+[![CodeQL](https://github.com/IntergatedCircuits/bitfilled/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/IntergatedCircuits/bitfilled/actions/workflows/codeql.yml)
+[![Release](https://img.shields.io/github/v/release/IntergatedCircuits/bitfilled)](https://github.com/IntergatedCircuits/bitfilled/releases)
+
 This header-only C++20 library provides a new, portable and more flexible way of manipulating bit-fields.
 It's tested with GCC, Clang and MSVC, whose optimizers all remove its abstraction, and its register
 accesses are checked on an emulated Cortex-M4.

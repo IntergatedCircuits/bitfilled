@@ -91,12 +91,14 @@ Important constraints when changing or defining containing types:
   write-only semantics. Do not bypass them with raw casts or custom operations without a clear
   reason and tests.
 
-Build with CMake and run the focused test suite with CTest, for example:
+Build and test with the presets of `CMakePresets.json` (`gcc`, `clang`, `qemu`, `coverage`, each in
+`build/<preset>`), all steps at once or one by one:
 
 ```sh
-cmake -S . -B build/gcc -DCMAKE_CXX_COMPILER=g++
-cmake --build build/gcc
-ctest --test-dir build/gcc --output-on-failure
+cmake --workflow --preset gcc # all of these:
+cmake --preset gcc
+cmake --build --preset gcc
+ctest --preset gcc
 ```
 
 The QEMU tests (`test/qemu/`) cross-compile a Cortex-M4 firmware with `arm-none-eabi-gcc` and run
@@ -108,9 +110,7 @@ handler, also compiled for ARMv6-M with a replaced `ATOMIC`, which must stay the
 `docs/users-guide/atomic-storage.md`:
 
 ```sh
-cmake -S . -B build/qemu --toolchain cmake/arm-none-eabi.cmake -DBITFILLED_QEMU_TESTS=ON
-cmake --build build/qemu
-ctest --test-dir build/qemu --output-on-failure
+cmake --workflow --preset qemu
 ```
 
 `test/package/` is a separate project that uses the library as an installed package
@@ -149,6 +149,5 @@ coverage by `bitfilled-test` and `bitfilled-index-check-test` in `build/coverage
 (`index.html`, Cobertura `coverage.xml`):
 
 ```sh
-cmake -S . -B build/coverage -DBITFILLED_COVERAGE=ON
-cmake --build build/coverage --target bitfilled-coverage
+cmake --workflow --preset coverage
 ```

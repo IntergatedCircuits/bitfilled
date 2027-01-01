@@ -1,0 +1,170 @@
+{
+    "version": 6,
+    "cmakeMinimumRequired": {
+        "major": 3,
+        "minor": 25,
+        "patch": 0
+    },
+    "configurePresets": [
+        {
+            "name": "base",
+            "hidden": true,
+            "binaryDir": "${sourceDir}/build/${presetName}"
+        },
+        {
+            "name": "gcc",
+            "displayName": "GCC",
+            "inherits": "base",
+            "cacheVariables": {
+                "CMAKE_CXX_COMPILER": "g++"
+            }
+        },
+        {
+            "name": "clang",
+            "displayName": "Clang",
+            "inherits": "base",
+            "cacheVariables": {
+                "CMAKE_CXX_COMPILER": "clang++"
+            }
+        },
+        {
+            "name": "qemu",
+            "displayName": "Cortex-M4 firmware on QEMU",
+            "inherits": "base",
+            "cacheVariables": {
+                "BITFILLED_QEMU_TESTS": "ON"
+            },
+            "toolchainFile": "${sourceDir}/cmake/arm-none-eabi.cmake"
+        },
+        {
+            "name": "coverage",
+            "displayName": "Test coverage (GCC)",
+            "inherits": "base",
+            "cacheVariables": {
+                "CMAKE_CXX_COMPILER": "g++",
+                "BITFILLED_COVERAGE": "ON"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "gcc",
+            "configurePreset": "gcc",
+            "jobs": 8
+        },
+        {
+            "name": "clang",
+            "configurePreset": "clang",
+            "jobs": 8
+        },
+        {
+            "name": "qemu",
+            "configurePreset": "qemu",
+            "jobs": 8
+        },
+        {
+            "name": "coverage",
+            "configurePreset": "coverage",
+            "jobs": 8,
+            "targets": "bitfilled-coverage"
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "gcc",
+            "configurePreset": "gcc",
+            "output": {
+                "outputOnFailure": true
+            },
+            "execution": {
+                "jobs": 4
+            }
+        },
+        {
+            "name": "clang",
+            "configurePreset": "clang",
+            "output": {
+                "outputOnFailure": true
+            },
+            "execution": {
+                "jobs": 4
+            }
+        },
+        {
+            "name": "qemu",
+            "configurePreset": "qemu",
+            "output": {
+                "outputOnFailure": true
+            },
+            "execution": {
+                "jobs": 4
+            }
+        }
+    ],
+    "workflowPresets": [
+        {
+            "name": "gcc",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "gcc"
+                },
+                {
+                    "type": "build",
+                    "name": "gcc"
+                },
+                {
+                    "type": "test",
+                    "name": "gcc"
+                }
+            ]
+        },
+        {
+            "name": "clang",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "clang"
+                },
+                {
+                    "type": "build",
+                    "name": "clang"
+                },
+                {
+                    "type": "test",
+                    "name": "clang"
+                }
+            ]
+        },
+        {
+            "name": "qemu",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "qemu"
+                },
+                {
+                    "type": "build",
+                    "name": "qemu"
+                },
+                {
+                    "type": "test",
+                    "name": "qemu"
+                }
+            ]
+        },
+        {
+            "name": "coverage",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "coverage"
+                },
+                {
+                    "type": "build",
+                    "name": "coverage"
+                }
+            ]
+        }
+    ]
+}

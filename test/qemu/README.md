@@ -14,6 +14,12 @@ The tests need `arm-none-eabi-gcc` with newlib, `qemu-system-arm` (checked with 
 and Python 3. They are cross-compiled in a separate build tree:
 
 ```sh
+cmake --workflow --preset qemu
+```
+
+or without the preset:
+
+```sh
 cmake -S . -B build/qemu --toolchain cmake/arm-none-eabi.cmake -DBITFILLED_QEMU_TESTS=ON
 cmake --build build/qemu
 ctest --test-dir build/qemu --output-on-failure
