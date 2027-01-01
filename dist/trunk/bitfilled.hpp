@@ -1,11 +1,18 @@
 // bitfilled 0.2.0, single header: https://github.com/IntergatedCircuits/bitfilled
-// Generated from v0.1.0-6-g7cec144 by tools/single_header.py, don't edit.
+// Generated from v0.1.0-10-g85475b5 by tools/single_header.py, don't edit.
 // SPDX-License-Identifier: MPL-2.0
 #pragma once
 // SPDX-License-Identifier: MPL-2.0
 
+#include <array>
+#include <atomic>
+#include <concepts>
 #include <cstddef>
-#include <cstdint>
+// SPDX-License-Identifier: MPL-2.0
+
+#include <atomic>
+#include <concepts>
+#include <cstddef>
 // SPDX-License-Identifier: MPL-2.0
 
 #include <cstdint>
@@ -86,6 +93,7 @@ inline constexpr bool is_once = (ACCESS & access::once) != access::none;
 
 // SPDX-License-Identifier: MPL-2.0
 
+#include <algorithm>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -205,7 +213,8 @@ constexpr inline std::size_t value_bits =
 ///         operations take the owner instead of the location properties, so neither the
 ///         descriptor concepts (from @ref StatelessField on), nor the accessor concepts
 ///         (@ref ReadsField, @ref WritesField, @ref ReadsItems, @ref WritesItems,
-///         @ref ReadsItemsAt, @ref WritesItemsAt) apply there.
+///         @ref ReadsItemsAt, @ref WritesItemsAt, @ref LocatesField, @ref LocatesItems) apply
+///         there.
 
 namespace bitfilled
 {
@@ -273,11 +282,17 @@ concept ValidWriteMasks =
 ///            limit the access rights of the fields (see @ref effective_access).
 ///          Optional, and checked by other concepts:
 ///          - `owner_type`: the class that may copy the descriptors (see @ref owned_ops),
-///          - `one_to_mask()`, `zero_to_mask()`: the write-action bits (@ref WriteActionOps).
+///          - `one_to_mask()`, `zero_to_mask()`: the write-action bits (@ref WriteActionOps),
+///          - `in_one_word(first_bit, last_bit)`: whether the storage holds the bit range in one of
+///            its words, which a field can't cross (@ref WordOps).
 ///          The accessors are templates of the field's bit range, so they can only be checked for
 ///          a given field (@ref ReadsField, @ref WritesField, @ref ReadsItems, @ref WritesItems).
 ///          An accessor is only available if the storage grants the access (e.g. no `set_field`
 ///          for read-only storage), so they must not be required for every field.
+///          The operations of atomic storage (@ref atomic_ops) have none of these accessors, which
+///          gives the fields no operators. They locate the fields instead, for the named atomic
+///          operations: `locate(props)` finds a field (@ref LocatesField), `locate(props, index)`
+///          an item of a bit field set (@ref LocatesItems).
 template <typename TOps>
 concept FieldOps =
     requires {
@@ -375,6 +390,39 @@ concept WritesItemsAt =
     FieldOps<TOps> and requires(detail::ops_param_t<TProps, VOLATILE>& props, std::size_t index,
                                 TVal value) { TOps::set_item(props, index, value); };
 
+/// @brief  The storage of the bit field operations is an array of words of `int_type`, which are
+///         only accessed one at a time (see @ref atomic_storage), so no field can cross them:
+///         `in_one_word(first_bit, last_bit)` is whether the bit range is within one word.
+template <typename TOps>
+concept WordOps = FieldOps<TOps> and requires {
+    typename std::bool_constant<TOps::in_one_word(std::size_t{}, std::size_t{})>;
+};
+
+namespace detail
+{
+/// @brief  The location of a field in an atomic word (see @ref atomic_location).
+template <typename T>
+concept field_location = requires(const T& location) {
+    location.word;
+    { location.shift } -> std::convertible_to<std::size_t>;
+};
+} // namespace detail
+
+/// @brief  The bit field operations locate the field of TProps (a @ref bitfield_props, const for
+///         the fields of const owners) in an atomic word: `locate(TProps&)`. It is only available
+///         if one word holds the field.
+template <typename TOps, typename TProps>
+concept LocatesField = FieldOps<TOps> and requires(TProps& props) {
+    { TOps::locate(props) } -> detail::field_location;
+};
+
+/// @brief  The bit field operations locate the items of TProps (a @ref regbitfieldset_props, const
+///         for the sets of const owners) in an atomic word: `locate(TProps&, index)`.
+template <typename TOps, typename TProps>
+concept LocatesItems = FieldOps<TOps> and requires(TProps& props, std::size_t index) {
+    { TOps::locate(props, index) } -> detail::field_location;
+};
+
 /// @brief  The bit field operations of a register array (@ref span_ops): the fields span
 ///         `reg_count()` registers, each accessed by the register's own operations `reg_ops`,
 ///         which also bound the fields (`storage_bits()` is the width of one register).
@@ -426,6 +474,47 @@ concept BitfieldOwner =
     // write-only registers can't be copied, as their value can't be read
     (std::is_trivially_copy_constructible_v<T> or not std::is_copy_constructible_v<T>);
 
+namespace detail
+{
+/// @return whether a field write keeps all other bits of the storage: it has neither write-action
+///         bits, which are written with their no-effect value, nor zero-fill bits
+template <typename TOps>
+consteval bool keeps_other_bits()
+{
+    bool keeps = true;
+    if constexpr (requires { TOps::one_to_mask(); })
+    {
+        keeps = keeps and (TOps::one_to_mask() == 0);
+    }
+    if constexpr (requires { TOps::zero_to_mask(); })
+    {
+        keeps = keeps and (TOps::zero_to_mask() == 0);
+    }
+    if constexpr (requires { TOps::zero_fill_mask(); })
+    {
+        keeps = keeps and (TOps::zero_fill_mask() == 0);
+    }
+    return keeps;
+}
+} // namespace detail
+
+/// @brief  A plain (not atomic) bit field owner that holds a snapshot of an atomic word of
+///         type WORD (see @ref atomic_storage): its storage is one integer
+///         (@ref host_integer, or a readable @ref mmreg) with the bits of WORD, which it is
+///         constructed from and converted to.
+///         Packed integers and byte arrays aren't, as their bit numbers depend on their byte order.
+///         Nor are registers with write-action or zero-fill bits (@ref BF_MMREG_MODWRITE): writing
+///         a field of the snapshot would change these bits too, and so lose the values of others.
+template <typename T, typename WORD>
+concept SnapshotOwner =
+    BitfieldOwner<T> and std::is_trivially_copy_constructible_v<T> and
+    ComposingOps<typename T::bf_ops> and
+    std::same_as<decltype(T::bf_ops::initial_value()), typename T::bf_ops::int_type> and
+    (sizeof(T) == sizeof(WORD)) and
+    (value_bits<typename T::bf_ops::int_type> == value_bits<WORD>) and
+    detail::keeps_other_bits<typename T::bf_ops>() and
+    requires(const T& owner) { static_cast<WORD>(owner); };
+
 // ---------------------------------------------------------------------------------------------
 // bit field definitions
 
@@ -456,23 +545,60 @@ template <typename T, std::size_t FIRST_BIT, std::size_t LAST_BIT>
 concept BitRangeFitsValue =
     BitfieldValue<T> and (FIRST_BIT <= LAST_BIT) and (1 + LAST_BIT - FIRST_BIT <= value_bits<T>);
 
+/// @brief  The bit range [FIRST_BIT, LAST_BIT] doesn't cross the words of the storage, if the
+///         storage consists of words that are accessed one at a time (@ref WordOps).
+template <typename TOps, std::size_t FIRST_BIT, std::size_t LAST_BIT>
+concept BitRangeInOneWord = (not WordOps<TOps>) or TOps::in_one_word(FIRST_BIT, LAST_BIT);
+
+namespace detail
+{
+/// @return whether each item of a bit field set is within one word of the storage
+template <typename TOps, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
+          std::size_t STRIDE>
+consteval bool items_in_one_word()
+{
+    // the items' positions within their word repeat after as many items as the word has bits
+    constexpr std::size_t count = std::min(ITEM_COUNT, value_bits<typename TOps::int_type>);
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        const std::size_t first_bit = OFFSET + (i * STRIDE);
+        if (not TOps::in_one_word(first_bit, first_bit + ITEM_SIZE - 1))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+} // namespace detail
+
+/// @brief  No item of a bit field set crosses the words of the storage (see
+///         @ref BitRangeInOneWord). The set as a whole may.
+template <typename TOps, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
+          std::size_t STRIDE = ITEM_SIZE>
+concept ItemsInOneWord =
+    (not WordOps<TOps>) or detail::items_in_one_word<TOps, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>();
+
 /// @brief  A bit field of value type T over the bit range [FIRST_BIT, LAST_BIT] can be defined
 ///         with the bit field operations: the range fits in the storage, and its width fits in
-///         both the value type and the integer type of the operations.
+///         both the value type and the integer type of the operations. In a storage of several
+///         words (e.g. @ref atomic_storage), the range must be within one of them.
 template <typename T, typename TOps, std::size_t FIRST_BIT, std::size_t LAST_BIT>
 concept DefinableField = BitfieldValue<T> and BitRangeFitsStorage<TOps, FIRST_BIT, LAST_BIT> and
                          BitRangeFitsValue<T, FIRST_BIT, LAST_BIT> and
-                         BitRangeFitsValue<typename TOps::int_type, FIRST_BIT, LAST_BIT>;
+                         BitRangeFitsValue<typename TOps::int_type, FIRST_BIT, LAST_BIT> and
+                         BitRangeInOneWord<TOps, FIRST_BIT, LAST_BIT>;
 
 /// @brief  A bit field set of value type T can be defined with the bit field operations
 ///         (see @ref ItemsFitStorage): the items fit in the storage, and the width of an item fits
-///         in both the value type and the integer type of the operations.
+///         in both the value type and the integer type of the operations. In a storage of several
+///         words, each item must be within one of them.
 template <typename T, typename TOps, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT,
           std::size_t OFFSET, std::size_t STRIDE = ITEM_SIZE>
 concept DefinableItems =
     BitfieldValue<T> and ItemsFitStorage<TOps, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE> and
     BitRangeFitsValue<T, 0, ITEM_SIZE - 1> and
-    BitRangeFitsValue<typename TOps::int_type, 0, ITEM_SIZE - 1>;
+    BitRangeFitsValue<typename TOps::int_type, 0, ITEM_SIZE - 1> and
+    ItemsInOneWord<TOps, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>;
 
 /// @brief  COUNT items (or group array elements), REG_ITEMS of them in each register, fill every
 ///         register of the register array of the operations, and no more: the last register
@@ -1033,6 +1159,31 @@ struct storage_value_tag
 {
     explicit storage_value_tag() = default;
 };
+
+/// @brief  Constructs an owner from its whole storage value: by the superclass constructor that the
+///         owner inherits (@ref BF_COPY_SUPERCLASS), or by aggregate initialization
+///         (@ref BF_OWNER). It executes no bit field code.
+template <typename TOwner, typename TValue>
+constexpr TOwner construct_owner(const TValue& value)
+{
+    if constexpr (std::is_constructible_v<TOwner, storage_value_tag, const TValue&>)
+    {
+        return TOwner(storage_value_tag{}, value);
+    }
+    else
+    {
+        // an aggregate: the superclass is constructed from the value, the (empty) bit field
+        // descriptors are value-initialized, which is what the omitted initializers are for
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#endif
+        return TOwner(typename TOwner::superclass(storage_value_tag{}, value));
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
+    }
+}
 } // namespace detail
 
 /// @brief  The access rights of a bit field are limited by the access rights of its storage.
@@ -1110,6 +1261,8 @@ constexpr void check_field()
     static_assert((FIRST_BIT > LAST_BIT) or
                       BitRangeFitsValue<typename TOps::int_type, FIRST_BIT, LAST_BIT>,
                   "bit field is wider than the integer type of its operations");
+    static_assert((FIRST_BIT > LAST_BIT) or BitRangeInOneWord<TOps, FIRST_BIT, LAST_BIT>,
+                  "bit field crosses the words of its storage");
 }
 
 /// @brief  Reports why a bit field set isn't @ref DefinableItems, one cause at a time.
@@ -1130,6 +1283,8 @@ constexpr void check_items()
                   "bit field set item is wider than its value type");
     static_assert((ITEM_SIZE == 0) or BitRangeFitsValue<typename TOps::int_type, 0, ITEM_SIZE - 1>,
                   "bit field set item is wider than the integer type of its operations");
+    static_assert((ITEM_SIZE == 0) or ItemsInOneWord<TOps, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>,
+                  "bit field set item crosses the words of its storage");
 }
 } // namespace detail
 
@@ -1514,167 +1669,243 @@ struct base
 
 #include <type_traits>
 
+// On MSVC bit fields are `__declspec(property)` accessors, which have no member functions.
+#ifndef _MSC_VER
+
 namespace bitfilled
 {
-/// @brief  The bit field operations policy of bit-band access (see @ref bitband::bitfield_ops).
-/// @tparam BASE_ADDRESS: the start of the 1 MB bit-band region that holds the bit fields' storage:
-///         0x20000000 (SRAM) or 0x40000000 (peripherals)
-template <std::uintptr_t BASE_ADDRESS>
-struct bitband
+/// @brief  The location of a bit field in an atomic word, returned by the `locate` functions of the
+///         bit field operations (see @ref LocatesField).
+/// @tparam WORD: the unsigned integer that the atomic word holds
+/// @tparam TAtomic: the atomic word, const for the fields of const owners
+template <typename WORD, typename TAtomic>
+struct atomic_location
 {
-    /// @brief  These bitfield operations use bit-band memory access for single-bit manipulation,
-    ///         as it is implemented on ARM Cortex M3/M4 CPU architectures.
-    ///         Only single bits of volatile owners are accessed through the bit-band alias,
-    ///         everything else uses the @ref base operations. Single-bit writes also use the
-    ///         base operations when the owner has write-action bits (see @ref mmreg) outside of
-    ///         the written bit.
-    /// @note   These operations shall only be used on types that map directly to memory
-    ///         ( @ref host_integer and @ref mmreg ), whose volatile objects are located in the
-    ///         bit-band region of BASE_ADDRESS.
-    /// @tparam T
-    /// @tparam ACCESS
-    template <typename T, enum access ACCESS = access::readwrite>
-    struct bitfield_ops : private base::bitfield_ops<T, ACCESS>
-    {
-        using base_ops = base::bitfield_ops<T, ACCESS>;
-
-      public:
-        using base_ops::access;
-        using base_ops::compose_field;
-        using base_ops::compose_item;
-        using base_ops::initial_value;
-        using base_ops::one_to_mask;
-        using base_ops::storage_bits;
-        using base_ops::zero_fill_mask;
-        using base_ops::zero_to_mask;
-        using typename base_ops::int_type;
-
-      private:
-        static_assert((BASE_ADDRESS == 0x2000'0000) or (BASE_ADDRESS == 0x4000'0000),
-                      "BASE_ADDRESS must be the start of a bit-band region: "
-                      "0x20000000 (SRAM) or 0x40000000 (peripherals)");
-        static constexpr std::uintptr_t BITBAND_BASE_ADDRESS = BASE_ADDRESS | 0x02000000;
-
-        template <typename Tptr>
-        static auto& bitmemory(Tptr& ptr, std::size_t bit_index)
-        {
-            // the alias word of each bit only exists as an address
-            // NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast,performance-no-int-to-ptr)
-            const auto address =
-                BITBAND_BASE_ADDRESS                                        // remapped base
-                | ((reinterpret_cast<std::uintptr_t>(&ptr) & 0xfffff) << 5) // word offset
-                | (bit_index << 2);                                         // bit offset
-            return *reinterpret_cast<
-                std::add_pointer_t<std::remove_reference_t<copy_cv_t<Tptr&, std::uint32_t>>>>(
-                address);
-            // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast,performance-no-int-to-ptr)
-        }
-
-        /// @brief  Whether writing the bits of WRITTEN through the bit-band alias is the same as
-        ///         writing them through the owner: the bus performs a read-modify-write of the
-        ///         whole word, which writes the action bits outside of WRITTEN (ONE_TO and
-        ///         ZERO_TO) back with their current value, triggering their action.
-        template <int_type WRITTEN>
-        static constexpr bool alias_writeable()
-        {
-            return ((base_ops::one_to_mask() | base_ops::zero_to_mask()) & ~WRITTEN) == 0;
-        }
-
-      public:
-        // Only volatile owners are accessed through the bit-band alias. For the compiler the alias
-        // is an unrelated object (of a possibly different type), so with a non-volatile owner it
-        // may keep using a cached value of the owner after an alias write, or read the alias
-        // before the preceding owner write. Non-volatile owners might also be copies outside of
-        // the bit-band region (e.g. on the stack), whose alias address would be wrong.
-        // So non-volatile owners use the base operations, while the volatile overloads below hide
-        // the base ones. They only do so while their signatures and constraints are equivalent to
-        // the base ones, otherwise the base overloads silently take over (checked by the tests).
-        using base_ops::get_field;
-        using base_ops::get_item;
-        using base_ops::set_field;
-        using base_ops::set_item;
-
-        template <std::size_t FIRST_BIT, std::size_t LAST_BIT, typename TVal>
-        static void set_field(volatile bitfield_props<FIRST_BIT, LAST_BIT>& bf, TVal value)
-            requires(is_writeable<base_ops::access()> and !is_once<base_ops::access()>)
-        {
-            using props = bitfield_props<FIRST_BIT, LAST_BIT>;
-            if constexpr ((FIRST_BIT == LAST_BIT) and
-                          alias_writeable<props::position_field(int_type{1})>())
-            {
-                detail::check_field<TVal, base_ops, FIRST_BIT, LAST_BIT>();
-                const auto intval = static_cast<base_ops::int_type>(value);
-                bitmemory(bf, FIRST_BIT) = intval;
-            }
-            else
-            {
-                base_ops::set_field(bf, value);
-            }
-        }
-        template <typename TVal, std::size_t FIRST_BIT, std::size_t LAST_BIT>
-        static TVal get_field(const volatile bitfield_props<FIRST_BIT, LAST_BIT>& bf)
-            requires(is_readable<base_ops::access()>)
-        {
-            if constexpr (FIRST_BIT == LAST_BIT)
-            {
-                detail::check_field<TVal, base_ops, FIRST_BIT, LAST_BIT>();
-                auto typeval = static_cast<TVal>(bitmemory(bf, FIRST_BIT));
-                return bf.sign_extend(typeval);
-            }
-            else
-            {
-                return base_ops::template get_field<TVal>(bf);
-            }
-        }
-        template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
-                  std::size_t STRIDE = ITEM_SIZE, typename TVal>
-        static BITFILLED_ALWAYS_INLINE void
-        set_item(volatile regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>& bf,
-                 std::size_t index, TVal value)
-            requires(is_writeable<base_ops::access()> and !is_once<base_ops::access()>)
-        {
-            using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>;
-            // the written bit depends on the run-time index, unless there is a single item
-            if constexpr ((ITEM_SIZE == 1) and
-                          alias_writeable<(ITEM_COUNT == 1) ? props::position_field(int_type{1}, 0)
-                                                            : int_type{}>())
-            {
-                detail::check_items<TVal, base_ops, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>();
-                props::check_index(index);
-                const auto intval = static_cast<base_ops::int_type>(value);
-                bitmemory(bf, bf.offset(index)) = intval;
-            }
-            else
-            {
-                base_ops::set_item(bf, index, value);
-            }
-        }
-        template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
-                  std::size_t STRIDE = ITEM_SIZE>
-        static BITFILLED_ALWAYS_INLINE TVal
-        get_item(const volatile regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>& bf,
-                 std::size_t index)
-            requires(is_readable<base_ops::access()>)
-        {
-            if constexpr (ITEM_SIZE == 1)
-            {
-                detail::check_items<TVal, base_ops, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>();
-                regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>::check_index(index);
-                auto typeval = static_cast<TVal>(bitmemory(bf, bf.offset(index)));
-                return bf.sign_extend(typeval);
-            }
-            else
-            {
-                return base_ops::template get_item<TVal>(bf, index);
-            }
-        }
-    };
+    TAtomic& word;
+    /// @brief  The position of the field's lowest bit in the word.
+    std::size_t shift;
 };
+
+namespace detail
+{
+/// @return the memory order of an atomic operation that only loads (e.g. a failed
+///         compare-exchange), as part of an operation with the given order
+constexpr std::memory_order load_order(std::memory_order order)
+{
+    switch (order)
+    {
+    case std::memory_order_acq_rel:
+        return std::memory_order_acquire;
+    case std::memory_order_release:
+        return std::memory_order_relaxed;
+    default:
+        return order;
+    }
+}
+
+/// @brief  The bit field values that can be added to: integers other than bool.
+template <typename T>
+concept countable = std::integral<T> and not std::same_as<T, bool>;
+} // namespace detail
+
+/// @brief  Reference to a bit field in an atomic word, with the named atomic operations of the
+///         field: `load()`, `store()`, `exchange()`, `compare_exchange()`, `fetch_add()` and
+///         `fetch_sub()`. The other bits of the word are never changed.
+/// @details It is returned by indexing a bit field set of an atomic storage, and implements the
+///          operations of single fields (@ref regbitfield). It refers to the word explicitly, so
+///          it can be copied, but it must not outlive the word. Like the fields of atomic storage,
+///          it has no operators: neither a conversion to its value, nor an assignment.
+///
+///          A write is a single atomic operation on the word: `fetch_or` or `fetch_and` for a
+///          single bit, `exchange` for a field as wide as the word, otherwise a compare-exchange
+///          loop, which retries if any bit of the word has changed since it was loaded.
+///
+///          Every operation takes a memory order, `std::memory_order_seq_cst` by default, with the
+///          meaning (and the valid values of `load()`) that it has for `std::atomic`.
+/// @tparam T: the value type of the field
+/// @tparam SIZE: the number of bits of the field
+/// @tparam ACCESS: the access rights of the field
+/// @tparam WORD: the unsigned integer that the atomic word holds
+/// @tparam TAtomic: the atomic word (see @ref atomic_storage for its interface)
+template <BitfieldValue T, std::size_t SIZE, enum access ACCESS, std::unsigned_integral WORD,
+          typename TAtomic>
+    requires(BitRangeFitsValue<T, 0, SIZE - 1> and BitRangeFitsValue<WORD, 0, SIZE - 1>)
+struct atomic_field
+{
+  private:
+    using props = bitfield_props<0, SIZE - 1>;
+    /// @brief  The type of the bit operations: WORD, unless it would be promoted to a signed int.
+    using wide_type = std::common_type_t<WORD, unsigned>;
+    static constexpr auto field_mask = static_cast<wide_type>(props::template mask<WORD>());
+    static constexpr bool single_bit = (SIZE == 1);
+    static constexpr bool whole_word = (SIZE == value_bits<WORD>);
+
+    static constexpr bool reads = is_readable<ACCESS>;
+    static constexpr bool writes = is_writeable<ACCESS> and not std::is_const_v<TAtomic>;
+
+    TAtomic& word_;
+    std::size_t shift_;
+
+    /// @return the field's bits in the word
+    [[nodiscard]] constexpr WORD bits() const { return static_cast<WORD>(field_mask << shift_); }
+    /// @return the field's value in the value of the word
+    [[nodiscard]] constexpr T extract(WORD word) const
+    {
+        const auto value = static_cast<wide_type>(word) >> shift_;
+        return props::sign_extend(static_cast<T>(value & field_mask));
+    }
+    /// @return the value of the word with the field's bits replaced by the lowest bits of value
+    [[nodiscard]] constexpr WORD insert(WORD word, WORD value) const
+    {
+        const auto others = static_cast<wide_type>(word) & ~(field_mask << shift_);
+        const auto field = (static_cast<wide_type>(value) & field_mask) << shift_;
+        return static_cast<WORD>(others | field);
+    }
+
+    /// @brief  Replaces the field's bits by the lowest bits of `change(word)`, a function of the
+    ///         word's current value, which is called again if the word changes meanwhile.
+    /// @return the previous value of the word
+    template <typename TChange>
+    WORD update(TChange change, std::memory_order order) const
+    {
+        // the loaded value is only used if the compare-exchange confirms it, with its own order
+        WORD current = word_.load(std::memory_order_relaxed);
+        while (not word_.compare_exchange_weak(current, insert(current, change(current)), order,
+                                               std::memory_order_relaxed))
+        {
+        }
+        return current;
+    }
+    /// @brief  Writes the field's bits with a single atomic operation.
+    /// @return the previous value of the word
+    WORD replace(T value, std::memory_order order) const
+    {
+        const auto new_bits = static_cast<WORD>(value);
+        if constexpr (whole_word)
+        {
+            return word_.exchange(new_bits, order);
+        }
+        else if constexpr (single_bit)
+        {
+            // only the lowest bit counts, as T may be wider than the field
+            if ((new_bits & 1U) != 0)
+            {
+                return word_.fetch_or(bits(), order);
+            }
+            return word_.fetch_and(static_cast<WORD>(~static_cast<wide_type>(bits())), order);
+        }
+        else
+        {
+            return update([new_bits](WORD /*current*/) { return new_bits; }, order);
+        }
+    }
+
+  public:
+    using value_type = T;
+    static constexpr enum access access() { return ACCESS; }
+
+    constexpr explicit atomic_field(atomic_location<WORD, TAtomic> location)
+        : word_(location.word), shift_(location.shift)
+    {}
+    constexpr atomic_field(const atomic_field&) = default;
+    constexpr atomic_field(atomic_field&&) noexcept = default;
+    // copying a value between fields is a separate load and store, which must be written out
+    atomic_field& operator=(const atomic_field&) = delete;
+    atomic_field& operator=(atomic_field&&) = delete;
+    ~atomic_field() = default;
+
+    /// @return the value of the field
+    [[nodiscard]] T load(std::memory_order order = std::memory_order_seq_cst) const
+        requires reads
+    {
+        return extract(word_.load(order));
+    }
+    /// @brief  Writes the field.
+    void store(T value, std::memory_order order = std::memory_order_seq_cst) const
+        requires writes
+    {
+        replace(value, order);
+    }
+    /// @brief  Writes the field.
+    /// @return its previous value
+    T exchange(T value, std::memory_order order = std::memory_order_seq_cst) const
+        requires(reads and writes)
+    {
+        return extract(replace(value, order));
+    }
+    /// @brief  Writes the field if its value is `expected`, whatever the value of the other bits.
+    /// @param  expected: receives the value of the field if it differs
+    /// @param  order: the memory order of the write, a failed comparison uses the load part of it
+    /// @return whether the field was written (it never fails spuriously)
+    bool compare_exchange(T& expected, T value,
+                          std::memory_order order = std::memory_order_seq_cst) const
+        requires(reads and writes)
+    {
+        const auto failure_order = detail::load_order(order);
+        WORD current = word_.load(failure_order);
+        T field = extract(current);
+        while (field == expected)
+        {
+            // it also fails if only other bits have changed, then compare the field again
+            if (word_.compare_exchange_weak(current, insert(current, static_cast<WORD>(value)),
+                                            order, failure_order))
+            {
+                return true;
+            }
+            field = extract(current);
+        }
+        expected = field;
+        return false;
+    }
+    /// @brief  Adds to the field. The result wraps within the bits of the field.
+    /// @return its previous value
+    T fetch_add(T value, std::memory_order order = std::memory_order_seq_cst) const
+        requires(reads and writes and detail::countable<T>)
+    {
+        // the sum of the lowest bits doesn't depend on those above, so also not on the sign
+        const auto change = [this, value](WORD current)
+        {
+            return static_cast<WORD>((static_cast<wide_type>(current) >> shift_) +
+                                     static_cast<wide_type>(value));
+        };
+        return extract(update(change, order));
+    }
+    /// @brief  Subtracts from the field. The result wraps within the bits of the field.
+    /// @return its previous value
+    T fetch_sub(T value, std::memory_order order = std::memory_order_seq_cst) const
+        requires(reads and writes and detail::countable<T>)
+    {
+        const auto change = [this, value](WORD current)
+        {
+            return static_cast<WORD>((static_cast<wide_type>(current) >> shift_) -
+                                     static_cast<wide_type>(value));
+        };
+        return extract(update(change, order));
+    }
+};
+
+namespace detail
+{
+/// @return the field of SIZE bits and value type T at the location
+template <BitfieldValue T, std::size_t SIZE, enum access ACCESS, typename WORD, typename TAtomic>
+constexpr auto make_atomic_field(atomic_location<WORD, TAtomic> location)
+{
+    return atomic_field<T, SIZE, ACCESS, WORD, TAtomic>(location);
+}
+} // namespace detail
 
 } // namespace bitfilled
 
+#endif // _MSC_VER
+
 // SPDX-License-Identifier: MPL-2.0
 
+#include <algorithm>
+#include <cstddef>
+
+// SPDX-License-Identifier: MPL-2.0
+
+#include <atomic>
 #include <concepts>
 #include <cstddef>
 
@@ -1864,6 +2095,9 @@ struct regbitfield_reference : public T::props_type
 ///          - assignment between bit fields copies the field value, not the descriptor.
 ///          A field with a write ACTION (SVD modifiedWriteValues, e.g. oneToClear) gets the
 ///          corresponding member function (e.g. `clear()`), which writes the trigger value.
+///          The fields of an atomic storage (@ref atomic_storage), whose operations only locate the
+///          field (@ref LocatesField), have the named operations of @ref atomic_field instead of
+///          the operators.
 template <BitfieldValue T, FieldOps TOps, enum access ACCESS, std::size_t FIRST_BIT,
           std::size_t LAST_BIT = FIRST_BIT, enum write_action ACTION = write_action::none>
     requires(DefinableField<T, TOps, FIRST_BIT, LAST_BIT> and
@@ -1980,6 +2214,56 @@ struct regbitfield
     }
     // clang-format on
 
+#ifndef _MSC_VER
+  private:
+    /// whether the field is in an atomic word, and can be read, written, or both
+    static constexpr bool atomic_reads =
+        is_readable<access_rights> and LocatesField<TOps, const props_type>;
+    static constexpr bool atomic_writes =
+        is_writeable<access_rights> and LocatesField<TOps, props_type>;
+    static constexpr bool atomic_updates = atomic_reads and atomic_writes;
+    /// @return the reference to the field in its atomic word, which has its named operations
+    template <typename TSelf>
+    static auto located(TSelf& self)
+    {
+        return detail::make_atomic_field<T, props_type::size_bits(), access_rights>(
+            TOps::locate(detail::descriptor_cast<props_type>(self)));
+    }
+
+  public:
+    /// @brief  The named atomic operations of a field of atomic storage, see @ref atomic_field.
+    [[nodiscard]] T load(std::memory_order order = std::memory_order_seq_cst) const
+        requires atomic_reads
+    {
+        return located(*this).load(order);
+    }
+    void store(T value, std::memory_order order = std::memory_order_seq_cst)
+        requires atomic_writes
+    {
+        located(*this).store(value, order);
+    }
+    T exchange(T value, std::memory_order order = std::memory_order_seq_cst)
+        requires atomic_updates
+    {
+        return located(*this).exchange(value, order);
+    }
+    bool compare_exchange(T& expected, T value, std::memory_order order = std::memory_order_seq_cst)
+        requires atomic_updates
+    {
+        return located(*this).compare_exchange(expected, value, order);
+    }
+    T fetch_add(T value, std::memory_order order = std::memory_order_seq_cst)
+        requires(atomic_updates and detail::countable<T>)
+    {
+        return located(*this).fetch_add(value, order);
+    }
+    T fetch_sub(T value, std::memory_order order = std::memory_order_seq_cst)
+        requires(atomic_updates and detail::countable<T>)
+    {
+        return located(*this).fetch_sub(value, order);
+    }
+#endif // _MSC_VER
+
   private:
     using action_bits = detail::write_action_bits<TOps, ACTION>;
     static constexpr auto field_bits() noexcept
@@ -2051,6 +2335,9 @@ using bitfield = regbitfield<T, TOps, access::readwrite, FIRST_BIT, LAST_BIT>;
 ///          for read-only sets, and a @ref regbitfield_reference proxy for writeable sets.
 ///          A set with a write ACTION gets the corresponding member functions, for one item
 ///          (e.g. `clear(index)`) and for all items (e.g. `clear()`).
+///          The items of a set in an atomic storage (@ref atomic_storage) are accessed by the named
+///          operations of the @ref atomic_field that indexing returns. If all items are in one
+///          word, they can be loaded, stored and exchanged at once.
 template <BitfieldValue T, FieldOps TOps, enum access ACCESS, std::size_t ITEM_SIZE,
           std::size_t ITEM_COUNT, std::size_t OFFSET = 0,
           enum write_action ACTION = write_action::none>
@@ -2266,6 +2553,64 @@ struct regbitfieldset
     }
     // clang-format on
 
+#ifndef _MSC_VER
+  private:
+    /// @return the reference to the item in its atomic word, with the given access rights
+    template <enum access RIGHTS, typename TSelf>
+    static BITFILLED_ALWAYS_INLINE auto located_item(TSelf& self, std::size_t pos)
+    {
+        return detail::make_atomic_field<T, ITEM_SIZE, RIGHTS>(
+            TOps::locate(detail::descriptor_cast<props_type>(self), pos));
+    }
+    /// whether all items are in one atomic word, and can be read, written, or both
+    static constexpr bool atomic_reads_whole =
+        is_readable<access_rights> and LocatesField<TOps, const whole_props_type>;
+    static constexpr bool atomic_writes_whole =
+        is_writeable<access_rights> and LocatesField<TOps, whole_props_type>;
+    /// @return the reference to all items in their atomic word, as a single integer field
+    template <typename TSelf>
+    static auto located_whole(TSelf& self)
+    {
+        return detail::make_atomic_field<typename TOps::int_type, total_bits, access_rights>(
+            TOps::locate(detail::descriptor_cast<whole_props_type>(self)));
+    }
+
+  public:
+    /// @return the reference to an item of a set in atomic storage, which has its named operations
+    ///         (only `load()` through a const set), see @ref atomic_field
+    BITFILLED_ALWAYS_INLINE auto operator[](std::size_t pos)
+        requires(LocatesItems<TOps, props_type>)
+    {
+        return located_item<access_rights>(*this, pos);
+    }
+    BITFILLED_ALWAYS_INLINE auto operator[](std::size_t pos) const
+        requires(LocatesItems<TOps, const props_type>)
+    {
+        return located_item<access_rights & access::read>(*this, pos);
+    }
+    /// @return all items of a set in one atomic word at one point in time, as an integer
+    ///         (item 0 in the least significant bits)
+    [[nodiscard]] auto load(std::memory_order order = std::memory_order_seq_cst) const
+        requires atomic_reads_whole
+    {
+        return located_whole(*this).load(order);
+    }
+    /// @brief  Writes all items of a set in one atomic word at once, from an integer.
+    void store(TOps::int_type items, std::memory_order order = std::memory_order_seq_cst)
+        requires atomic_writes_whole
+    {
+        located_whole(*this).store(items, order);
+    }
+    /// @brief  Writes all items of a set in one atomic word at once, e.g. `events.exchange(0)`
+    ///         takes all pending events.
+    /// @return their previous values, as an integer
+    auto exchange(TOps::int_type items, std::memory_order order = std::memory_order_seq_cst)
+        requires(atomic_reads_whole and atomic_writes_whole)
+    {
+        return located_whole(*this).exchange(items, order);
+    }
+#endif // _MSC_VER
+
   private:
     using action_bits = detail::write_action_bits<TOps, ACTION>;
     static constexpr auto set_bits() noexcept
@@ -2387,185 +2732,6 @@ detail::field_value_t<F> value_of(const F& field)
 }
 
 } // namespace bitfilled
-
-// SPDX-License-Identifier: MPL-2.0
-
-#include <array>
-#include <concepts>
-#include <cstddef>
-
-#include <type_traits>
-
-/// @file
-/// @brief  Constructing a bit field owner from its field values, also in constant expressions:
-/// @code
-///         constexpr auto b = bitfilled::builder<csr>;
-///         constexpr csr cfg = b.construct(b.ENABLE(true), b.MODE(5));
-///         SYSTICK.CSR = cfg; // a single store
-/// @endcode
-/// @details `builder<T>` is the builder of the owner T: a constant object of (a class derived from)
-///          T, whose fields make field values when called: `b.FIELD(value)`,
-///          `b.SET(index, value)` or `b.SET(items)`. The storage value is composed from the field
-///          types alone, without accessing memory through the descriptors, so it is a constant
-///          expression if the values are constant, and constructing the owner executes no bit field
-///          code. The composed value is that of a field write that doesn't read the storage: the
-///          bits of no initialized field are 0, except the ZERO_TO write-action bits of a register,
-///          which are 1 (their no-effect value, see @ref mmreg).
-
-// On MSVC bit fields are `__declspec(property)` accessors, which can't make field values.
-#ifndef _MSC_VER
-
-namespace bitfilled
-{
-namespace detail
-{
-/// @brief  The owner of the fields of the bit field operations TOps: the owner of a view's fields
-///         is the view's parent (the class that holds the view).
-template <typename TOps>
-struct init_owner
-{
-    using type = owner_of<TOps>::type;
-};
-template <typename TOps>
-    requires requires { typename TOps::parent_type; }
-struct init_owner<TOps>
-{
-    using type = TOps::parent_type;
-};
-
-/// @brief  I is a bit field (set) value of TOwner (a @ref field_init or @ref item_init):
-///         its field belongs to TOwner, or to a base class of it.
-template <typename I, typename TOwner>
-concept init_of = requires {
-    typename I::field_type;
-    typename std::bool_constant<I::fixed_range>;
-    typename std::integral_constant<std::size_t, I::first_bit>;
-    typename std::integral_constant<std::size_t, I::last_bit>;
-} and std::derived_from<TOwner, typename init_owner<typename I::field_type::ops_type>::type>;
-
-/// @return whether the bit ranges of the initialized fields are disjoint (an overlap is likely a
-///         mistake, e.g. the same field twice, as only the later value would remain)
-template <typename... TInits>
-consteval bool disjoint_fields()
-{
-    constexpr std::size_t count = sizeof...(TInits);
-    constexpr std::array<bool, count> fixed{TInits::fixed_range...};
-    constexpr std::array<std::size_t, count> first{TInits::first_bit...};
-    constexpr std::array<std::size_t, count> last{TInits::last_bit...};
-    for (std::size_t i = 0; i < count; ++i)
-    {
-        for (std::size_t j = i + 1; j < count; ++j)
-        {
-            if (fixed.at(i) and fixed.at(j) and (first.at(i) <= last.at(j)) and
-                (first.at(j) <= last.at(i)))
-            {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-} // namespace detail
-
-/// @brief  The owner can be composed from the bit field values: its operations compose storage
-///         values, the values belong to its fields, and the fields' bit ranges don't overlap
-///         (except the items of bit field sets, whose positions are only known when composing).
-template <typename TOwner, typename... TInits>
-concept ComposableFrom =
-    BitfieldStorage<TOwner> and ComposingOps<typename TOwner::bf_ops> and
-    (detail::init_of<TInits, TOwner> and ...) and detail::disjoint_fields<TInits...>();
-
-/// @brief  The type of the builder of a bit field owner (see @ref builder): an owner, whose fields
-///         make field values when called, and which constructs owners from them.
-/// @tparam TOwner: the bit field owner
-template <BitfieldStorage TOwner>
-struct builder_t : public TOwner
-{
-    constexpr builder_t() = default;
-    /// @brief  The builder holds no value, so a copy (`constexpr auto b = builder<T>;`)
-    ///         is the same, even of owners that can't be copied (e.g. write-only registers).
-    constexpr builder_t(const builder_t& /*other*/) : TOwner() {}
-    constexpr builder_t(builder_t&& /*other*/) noexcept : TOwner() {}
-    builder_t& operator=(const builder_t&) = delete;
-    builder_t& operator=(builder_t&&) = delete;
-    ~builder_t() = default;
-
-    /// @brief  Composes the storage value of an owner from its field values,
-    ///         e.g. to write a write-only register in a single store:
-    ///         `PERIPH.CMD = b.compose(b.OPCODE(0x42));`
-    /// @return the storage value: the integer of a host integer or register, the bytes of a packed
-    ///         integer or byte array
-    /// @details The values are applied in the given order, so a set item overrides an overlapping
-    ///          field before it.
-    template <typename... TInits>
-        requires ComposableFrom<TOwner, TInits...>
-    [[nodiscard]] constexpr auto compose(const TInits&... inits) const
-    {
-        using ops = TOwner::bf_ops;
-        auto storage = ops::initial_value();
-        (inits.apply(storage), ...);
-        return storage;
-    }
-
-    /// @brief  Constructs an owner from its field values, e.g.
-    ///         `constexpr csr cfg = b.construct(b.ENABLE(true), b.MODE(5));`
-    /// @details The owner is constructed from the @ref compose d storage value, by the superclass
-    ///          constructor that the owner inherits (@ref BF_COPY_SUPERCLASS), or by aggregate
-    ///          initialization (@ref BF_OWNER). Write-once registers can be constructed too, then
-    ///          stored in the register in a single write: `PERIPH.CFG = b.construct(...);`
-    template <typename... TInits>
-        requires ComposableFrom<TOwner, TInits...>
-    [[nodiscard]] constexpr TOwner construct(const TInits&... inits) const
-    {
-        const auto value = compose(inits...);
-        if constexpr (std::is_constructible_v<TOwner, detail::storage_value_tag, decltype(value)>)
-        {
-            return TOwner(detail::storage_value_tag{}, value);
-        }
-        else
-        {
-            // an aggregate: the superclass is constructed from the value, the (empty) bit field
-            // descriptors are value-initialized, which is what the omitted initializers are for
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
-#endif
-            return TOwner(typename TOwner::superclass(detail::storage_value_tag{}, value));
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
-        }
-    }
-};
-
-/// @brief  The builder of the bit field owner TOwner, which constructs owners from field values:
-///         `constexpr auto b = builder<csr>; b.construct(b.ENABLE(true), ...)`.
-/// @details It is a constant object, as the fields only make values on constant owners
-///          (so that `REG.FIELD(value)` can't be mistaken for a write). A (const) copy works
-///          the same.
-template <BitfieldStorage TOwner>
-inline constexpr builder_t<TOwner> builder{};
-
-} // namespace bitfilled
-
-#endif // _MSC_VER
-
-// SPDX-License-Identifier: MPL-2.0
-
-#include <algorithm>
-#include <array>
-#include <bit>
-#include <concepts>
-#include <cstddef>
-#include <cstdint>
-#include <limits>
-#include <optional>
-#include <span>
-#include <utility>
-
-// SPDX-License-Identifier: MPL-2.0
-
-#include <cstddef>
 
 // SPDX-License-Identifier: MPL-2.0
 
@@ -2721,6 +2887,8 @@ struct group_reference;
 ///          In a register array (@ref span_ops), the elements span the registers, REG_ELEMS
 ///          elements per register: the fields of the indexed element are accessed as the items
 ///          of a bit field span (@ref regbitfieldspan_props), so as strided items of a register.
+///          In an atomic storage (@ref atomic_storage), the storage's operations locate these items
+///          instead of accessing them.
 /// @tparam TOps: the bit field operations of the group array's owner
 /// @tparam TStorage: the group array descriptor, with the cv-qualifiers of the indexed object
 /// @tparam REG_ELEMS: the number of elements per register (all of them, unless the elements
@@ -2760,6 +2928,8 @@ struct group_ops
   private:
     /// whether the elements span the registers of a register array
     static constexpr bool spans = SpanOps<TOps>;
+    /// whether the elements are those of a volatile owner
+    static constexpr bool volatile_storage = std::is_volatile_v<TStorage>;
 
     /// @return the bits of MASK that are set in every element (of a register), at the position
     ///         of element 0
@@ -2785,6 +2955,21 @@ struct group_ops
         requires requires { TOps::zero_to_mask(); }
     {
         return in_every_element(TOps::zero_to_mask());
+    }
+    /// @return whether the bits are within one word of the storage in every element
+    static constexpr bool in_one_word(std::size_t first_bit, std::size_t last_bit)
+        requires(WordOps<TOps>)
+    {
+        // the elements' positions within their word repeat after as many elements as it has bits
+        constexpr std::size_t count = std::min(COUNT, value_bits<int_type>);
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            if (not TOps::in_one_word(first_bit + (i * STRIDE), last_bit + (i * STRIDE)))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
   private:
@@ -2834,16 +3019,20 @@ struct group_ops
     }
 
   public:
+    // the accessors are only available if the storage's operations have them (those of an atomic
+    // storage don't), so that the fields' operators are constrained as outside of a group
     template <std::size_t FIRST_BIT, std::size_t LAST_BIT, typename TVal>
     static void set_field(bitfield_props<FIRST_BIT, LAST_BIT>& bf, TVal value)
-        requires(is_writeable<access()>)
+        requires(is_writeable<access()> and
+                 WritesItemsAt<TOps, TVal, field_items<FIRST_BIT, LAST_BIT>, volatile_storage>)
     {
         const auto& ref = data(bf);
         TOps::set_item(storage<field_items<FIRST_BIT, LAST_BIT>>(ref), ref.index, value);
     }
     template <typename TVal, std::size_t FIRST_BIT, std::size_t LAST_BIT>
     static TVal get_field(const bitfield_props<FIRST_BIT, LAST_BIT>& bf)
-        requires(is_readable<access()>)
+        requires(is_readable<access()> and
+                 ReadsItemsAt<TOps, TVal, field_items<FIRST_BIT, LAST_BIT>, volatile_storage>)
     {
         const auto& ref = data(bf);
         return TOps::template get_item<TVal>(storage<field_items<FIRST_BIT, LAST_BIT>>(ref),
@@ -2855,7 +3044,9 @@ struct group_ops
     static BITFILLED_ALWAYS_INLINE void
     set_item(regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>& bf,
              std::size_t index, TVal value)
-        requires(is_writeable<access()>)
+        requires(is_writeable<access()> and
+                 WritesItemsAt<TOps, TVal, set_items<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>,
+                               volatile_storage>)
     {
         regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>::check_index(index);
         const auto& ref = data(bf);
@@ -2867,13 +3058,41 @@ struct group_ops
     static BITFILLED_ALWAYS_INLINE TVal
     get_item(const regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>& bf,
              std::size_t index)
-        requires(is_readable<access()>)
+        requires(is_readable<access()> and
+                 ReadsItemsAt<TOps, TVal, set_items<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>,
+                              volatile_storage>)
     {
         regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>::check_index(index);
         const auto& ref = data(bf);
         return TOps::template get_item<TVal>(
             storage<set_items<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>>(ref),
             set_position<ITEM_COUNT, ITEM_STRIDE>(ref.index, index));
+    }
+
+    /// @return the location of a field of the element in atomic storage (see @ref LocatesField),
+    ///         or of a bit field set that lies in one word in every element
+    template <std::size_t FIRST_BIT, std::size_t LAST_BIT>
+    static auto locate(const bitfield_props<FIRST_BIT, LAST_BIT>& bf)
+        requires(LocatesItems<TOps, copy_cv_t<TStorage, field_items<FIRST_BIT, LAST_BIT>>> and
+                 in_one_word(FIRST_BIT, LAST_BIT))
+    {
+        const auto& ref = data(bf);
+        return TOps::locate(storage<field_items<FIRST_BIT, LAST_BIT>>(ref), ref.index);
+    }
+    /// @return the location of an item of a bit field set of the element in atomic storage
+    ///         (see @ref LocatesItems)
+    template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
+              std::size_t ITEM_STRIDE>
+    static BITFILLED_ALWAYS_INLINE auto
+    locate(const regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>& bf,
+           std::size_t index)
+        requires(LocatesItems<
+                 TOps, copy_cv_t<TStorage, set_items<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>>>)
+    {
+        regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>::check_index(index);
+        const auto& ref = data(bf);
+        return TOps::locate(storage<set_items<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>>(ref),
+                            set_position<ITEM_COUNT, ITEM_STRIDE>(ref.index, index));
     }
 };
 
@@ -2972,6 +3191,525 @@ struct regbitfieldgroups
 } // namespace bitfilled
 
 #endif // _MSC_VER
+
+#include <type_traits>
+
+// On MSVC bit fields are `__declspec(property)` accessors, which have no member functions.
+#ifndef _MSC_VER
+
+namespace bitfilled
+{
+/// @brief  The bit field operations of @ref atomic_storage. They only locate the fields in the
+///         atomic words, the named atomic operations are those of @ref atomic_field.
+/// @details They are deliberately not derived from @ref base, and have none of its accessors
+///          (`get_field`, `set_item`, ...): these load and store the storage in two separate
+///          accesses, and would provide the fields' operators, which hide that in an expression.
+/// @tparam TStorage: the atomic storage type
+template <typename TStorage>
+struct atomic_ops
+{
+    using int_type = TStorage::word_type;
+    static constexpr std::size_t storage_bits() { return TStorage::size() * word_bits; }
+    /// @return whether one word holds the bits first_bit to last_bit: a field can't be larger,
+    ///         as the words are accessed one at a time
+    static constexpr bool in_one_word(std::size_t first_bit, std::size_t last_bit)
+    {
+        return (first_bit / word_bits) == (last_bit / word_bits);
+    }
+
+  private:
+    static constexpr std::size_t word_bits = value_bits<int_type>;
+
+    /// @return the location of the storage bit in its word (const if the descriptor is)
+    template <typename TProps>
+    static BITFILLED_ALWAYS_INLINE auto location(TProps& props, std::size_t bit)
+    {
+        auto& words = detail::descriptor_owner<TStorage>(props).words_;
+        using atomic_type = std::remove_reference_t<decltype(words[0])>;
+        return atomic_location<int_type, atomic_type>{
+            .word = words[bit / word_bits],
+            .shift = bit % word_bits,
+        };
+    }
+
+  public:
+    /// @return the location of a field, or of a bit field set that lies in one word
+    template <std::size_t FIRST_BIT, std::size_t LAST_BIT>
+    static auto locate(bitfield_props<FIRST_BIT, LAST_BIT>& bf)
+        requires BitRangeInOneWord<atomic_ops, FIRST_BIT, LAST_BIT>
+    {
+        return location(bf, FIRST_BIT);
+    }
+    template <std::size_t FIRST_BIT, std::size_t LAST_BIT>
+    static auto locate(const bitfield_props<FIRST_BIT, LAST_BIT>& bf)
+        requires BitRangeInOneWord<atomic_ops, FIRST_BIT, LAST_BIT>
+    {
+        return location(bf, FIRST_BIT);
+    }
+
+    /// @return the location of an item of a bit field set
+    /// @details No item of a set crosses the words, which is checked where the set is declared
+    ///          (@ref ItemsInOneWord). It can't be checked here: @ref group_ops locates the items
+    ///          of its sets among all bit positions that they may occupy in any element.
+    template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET, std::size_t STRIDE>
+    static BITFILLED_ALWAYS_INLINE auto
+    locate(regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>& bf, std::size_t index)
+    {
+        using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>;
+        props::check_index(index);
+        return location(bf, props::offset(index));
+    }
+    template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET, std::size_t STRIDE>
+    static BITFILLED_ALWAYS_INLINE auto
+    locate(const regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>& bf, std::size_t index)
+    {
+        using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>;
+        props::check_index(index);
+        return location(bf, props::offset(index));
+    }
+};
+
+/// @brief  atomic_storage holds bit fields that several threads, or a thread and an interrupt
+///         handler, access without further guards: an array of COUNT atomic words, where bit `b` is
+///         bit `b % W` of word `b / W`, with words of W bits.
+/// @details The fields of its owners have named atomic operations (`load()`, `store()`,
+///          `exchange()`, ..., see @ref atomic_field) instead of operators, so that each atomic
+///          access is visible in the code:
+/// @code
+///         struct shared_state : bitfilled::atomic_storage<std::uint32_t, 3>
+///         {
+///             BF_OWNER(shared_state)
+///             BF_BITS(bool, 0) ready;
+///             BF_BITS(std::uint8_t, 8, 15) count;
+///             BF_BITSET(bool, 1, 64, 32) slots; // items in two words
+///         };
+///         shared.ready.store(true);
+///         shared.count.fetch_add(1);
+///         bool taken = shared.slots[40].exchange(true);
+/// @endcode
+///          The words are accessed one at a time: a field, or an item of a bit field set, can't
+///          cross them, and fields in different words can't be read or written together. A storage
+///          of one word is also read and written as a whole, through a plain owner with the same
+///          fields (@ref SnapshotOwner), usually another instance of the same owner template.
+///          Like `std::atomic`, it can't be copied.
+/// @tparam WORD: the unsigned integer that each atomic word holds
+/// @tparam COUNT: the number of words
+/// @tparam ATOMIC: the class template of the atomic words, for targets where `std::atomic` isn't
+///         available. `ATOMIC<WORD>` is default constructible to 0, and has these member functions
+///         of `std::atomic<WORD>`, called with explicit memory orders (compare_exchange_weak with
+///         both): `load`, `store`, `exchange`, `fetch_or`, `fetch_and`, `compare_exchange_weak`.
+template <std::unsigned_integral WORD, std::size_t COUNT = 1,
+          template <typename> class ATOMIC = std::atomic>
+    requires((not std::same_as<WORD, bool>) and (COUNT > 0))
+struct atomic_storage
+{
+    using superclass = atomic_storage;
+    using word_type = WORD;
+    using bf_ops = atomic_ops<atomic_storage>;
+
+    constexpr atomic_storage() = default;
+    atomic_storage(const atomic_storage&) = delete;
+    atomic_storage(atomic_storage&&) = delete;
+    atomic_storage& operator=(const atomic_storage&) = delete;
+    atomic_storage& operator=(atomic_storage&&) = delete;
+    ~atomic_storage() = default;
+
+    /// @return the number of words
+    static constexpr std::size_t size() { return COUNT; }
+
+    /// @brief  Reads all fields at one point in time.
+    /// @tparam TPlain: the plain owner to return, with the same fields
+    template <SnapshotOwner<WORD> TPlain>
+    [[nodiscard]] TPlain load(std::memory_order order = std::memory_order_seq_cst) const
+        requires(COUNT == 1)
+    {
+        return to_plain<TPlain>(words_.front().load(order));
+    }
+    /// @brief  Writes all fields at once, e.g. from a value made by the @ref builder of the plain
+    ///         owner.
+    /// @param  order: an order that is valid for `std::atomic::store`
+    template <SnapshotOwner<WORD> TPlain>
+    void store(const TPlain& plain, std::memory_order order = std::memory_order_seq_cst)
+        requires(COUNT == 1)
+    {
+        words_.front().store(static_cast<WORD>(plain), order);
+    }
+    /// @brief  Writes all fields at once.
+    /// @return their previous values
+    template <SnapshotOwner<WORD> TPlain>
+    TPlain exchange(const TPlain& plain, std::memory_order order = std::memory_order_seq_cst)
+        requires(COUNT == 1)
+    {
+        return to_plain<TPlain>(words_.front().exchange(static_cast<WORD>(plain), order));
+    }
+    /// @brief  Changes several fields at once: `change(plain)` modifies a snapshot, which is stored
+    ///         if no field has changed since it was taken, otherwise it is retried with a new one.
+    /// @param  change: a function taking a `TPlain&` and returning nothing, which must not have
+    ///         side effects, as it may be called several times. One that takes the snapshot by
+    ///         value or as const is rejected, as it couldn't change it.
+    /// @param  order: the memory order of the write, the snapshots are loaded with its load part
+    /// @return the previous values of the fields
+    template <SnapshotOwner<WORD> TPlain, typename TChange>
+        requires(std::is_void_v<std::invoke_result_t<TChange&, TPlain&>> and
+                 // only a non-const lvalue reference doesn't bind to a temporary
+                 not std::is_invocable_v<TChange&, TPlain>)
+    TPlain fetch_update(TChange change, std::memory_order order = std::memory_order_seq_cst)
+        requires(COUNT == 1)
+    {
+        const auto changed = [&change](WORD current)
+        {
+            auto plain = to_plain<TPlain>(current);
+            change(plain);
+            return static_cast<WORD>(plain);
+        };
+        auto& word = words_.front();
+        const auto failure_order = detail::load_order(order);
+        WORD current = word.load(failure_order);
+        while (not word.compare_exchange_weak(current, changed(current), order, failure_order))
+        {
+        }
+        return to_plain<TPlain>(current);
+    }
+
+  private:
+    friend bf_ops;
+
+    template <typename TPlain>
+    static constexpr TPlain to_plain(WORD word)
+    {
+        return detail::construct_owner<TPlain>(static_cast<TPlain::bf_ops::int_type>(word));
+    }
+
+    std::array<ATOMIC<WORD>, COUNT> words_{};
+};
+
+} // namespace bitfilled
+
+#endif // _MSC_VER
+
+// SPDX-License-Identifier: MPL-2.0
+
+#include <cstddef>
+#include <cstdint>
+
+#include <type_traits>
+
+namespace bitfilled
+{
+/// @brief  The bit field operations policy of bit-band access (see @ref bitband::bitfield_ops).
+/// @tparam BASE_ADDRESS: the start of the 1 MB bit-band region that holds the bit fields' storage:
+///         0x20000000 (SRAM) or 0x40000000 (peripherals)
+template <std::uintptr_t BASE_ADDRESS>
+struct bitband
+{
+    /// @brief  These bitfield operations use bit-band memory access for single-bit manipulation,
+    ///         as it is implemented on ARM Cortex M3/M4 CPU architectures.
+    ///         Only single bits of volatile owners are accessed through the bit-band alias,
+    ///         everything else uses the @ref base operations. Single-bit writes also use the
+    ///         base operations when the owner has write-action bits (see @ref mmreg) outside of
+    ///         the written bit.
+    /// @note   These operations shall only be used on types that map directly to memory
+    ///         ( @ref host_integer and @ref mmreg ), whose volatile objects are located in the
+    ///         bit-band region of BASE_ADDRESS.
+    /// @tparam T
+    /// @tparam ACCESS
+    template <typename T, enum access ACCESS = access::readwrite>
+    struct bitfield_ops : private base::bitfield_ops<T, ACCESS>
+    {
+        using base_ops = base::bitfield_ops<T, ACCESS>;
+
+      public:
+        using base_ops::access;
+        using base_ops::compose_field;
+        using base_ops::compose_item;
+        using base_ops::initial_value;
+        using base_ops::one_to_mask;
+        using base_ops::storage_bits;
+        using base_ops::zero_fill_mask;
+        using base_ops::zero_to_mask;
+        using typename base_ops::int_type;
+
+      private:
+        static_assert((BASE_ADDRESS == 0x2000'0000) or (BASE_ADDRESS == 0x4000'0000),
+                      "BASE_ADDRESS must be the start of a bit-band region: "
+                      "0x20000000 (SRAM) or 0x40000000 (peripherals)");
+        static constexpr std::uintptr_t BITBAND_BASE_ADDRESS = BASE_ADDRESS | 0x02000000;
+
+        template <typename Tptr>
+        static auto& bitmemory(Tptr& ptr, std::size_t bit_index)
+        {
+            // the alias word of each bit only exists as an address
+            // NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast,performance-no-int-to-ptr)
+            const auto address =
+                BITBAND_BASE_ADDRESS                                        // remapped base
+                | ((reinterpret_cast<std::uintptr_t>(&ptr) & 0xfffff) << 5) // word offset
+                | (bit_index << 2);                                         // bit offset
+            return *reinterpret_cast<
+                std::add_pointer_t<std::remove_reference_t<copy_cv_t<Tptr&, std::uint32_t>>>>(
+                address);
+            // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast,performance-no-int-to-ptr)
+        }
+
+        /// @brief  Whether writing the bits of WRITTEN through the bit-band alias is the same as
+        ///         writing them through the owner: the bus performs a read-modify-write of the
+        ///         whole word, which writes the action bits outside of WRITTEN (ONE_TO and
+        ///         ZERO_TO) back with their current value, triggering their action.
+        template <int_type WRITTEN>
+        static constexpr bool alias_writeable()
+        {
+            return ((base_ops::one_to_mask() | base_ops::zero_to_mask()) & ~WRITTEN) == 0;
+        }
+
+      public:
+        // Only volatile owners are accessed through the bit-band alias. For the compiler the alias
+        // is an unrelated object (of a possibly different type), so with a non-volatile owner it
+        // may keep using a cached value of the owner after an alias write, or read the alias
+        // before the preceding owner write. Non-volatile owners might also be copies outside of
+        // the bit-band region (e.g. on the stack), whose alias address would be wrong.
+        // So non-volatile owners use the base operations, while the volatile overloads below hide
+        // the base ones. They only do so while their signatures and constraints are equivalent to
+        // the base ones, otherwise the base overloads silently take over (checked by the tests).
+        using base_ops::get_field;
+        using base_ops::get_item;
+        using base_ops::set_field;
+        using base_ops::set_item;
+
+        template <std::size_t FIRST_BIT, std::size_t LAST_BIT, typename TVal>
+        static void set_field(volatile bitfield_props<FIRST_BIT, LAST_BIT>& bf, TVal value)
+            requires(is_writeable<base_ops::access()> and !is_once<base_ops::access()>)
+        {
+            using props = bitfield_props<FIRST_BIT, LAST_BIT>;
+            if constexpr ((FIRST_BIT == LAST_BIT) and
+                          alias_writeable<props::position_field(int_type{1})>())
+            {
+                detail::check_field<TVal, base_ops, FIRST_BIT, LAST_BIT>();
+                const auto intval = static_cast<base_ops::int_type>(value);
+                bitmemory(bf, FIRST_BIT) = intval;
+            }
+            else
+            {
+                base_ops::set_field(bf, value);
+            }
+        }
+        template <typename TVal, std::size_t FIRST_BIT, std::size_t LAST_BIT>
+        static TVal get_field(const volatile bitfield_props<FIRST_BIT, LAST_BIT>& bf)
+            requires(is_readable<base_ops::access()>)
+        {
+            if constexpr (FIRST_BIT == LAST_BIT)
+            {
+                detail::check_field<TVal, base_ops, FIRST_BIT, LAST_BIT>();
+                auto typeval = static_cast<TVal>(bitmemory(bf, FIRST_BIT));
+                return bf.sign_extend(typeval);
+            }
+            else
+            {
+                return base_ops::template get_field<TVal>(bf);
+            }
+        }
+        template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
+                  std::size_t STRIDE = ITEM_SIZE, typename TVal>
+        static BITFILLED_ALWAYS_INLINE void
+        set_item(volatile regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>& bf,
+                 std::size_t index, TVal value)
+            requires(is_writeable<base_ops::access()> and !is_once<base_ops::access()>)
+        {
+            using props = regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>;
+            // the written bit depends on the run-time index, unless there is a single item
+            if constexpr ((ITEM_SIZE == 1) and
+                          alias_writeable<(ITEM_COUNT == 1) ? props::position_field(int_type{1}, 0)
+                                                            : int_type{}>())
+            {
+                detail::check_items<TVal, base_ops, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>();
+                props::check_index(index);
+                const auto intval = static_cast<base_ops::int_type>(value);
+                bitmemory(bf, bf.offset(index)) = intval;
+            }
+            else
+            {
+                base_ops::set_item(bf, index, value);
+            }
+        }
+        template <typename TVal, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
+                  std::size_t STRIDE = ITEM_SIZE>
+        static BITFILLED_ALWAYS_INLINE TVal
+        get_item(const volatile regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>& bf,
+                 std::size_t index)
+            requires(is_readable<base_ops::access()>)
+        {
+            if constexpr (ITEM_SIZE == 1)
+            {
+                detail::check_items<TVal, base_ops, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>();
+                regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>::check_index(index);
+                auto typeval = static_cast<TVal>(bitmemory(bf, bf.offset(index)));
+                return bf.sign_extend(typeval);
+            }
+            else
+            {
+                return base_ops::template get_item<TVal>(bf, index);
+            }
+        }
+    };
+};
+
+} // namespace bitfilled
+
+// SPDX-License-Identifier: MPL-2.0
+
+#include <array>
+#include <concepts>
+#include <cstddef>
+
+#include <type_traits>
+
+/// @file
+/// @brief  Constructing a bit field owner from its field values, also in constant expressions:
+/// @code
+///         constexpr auto b = bitfilled::builder<csr>;
+///         constexpr csr cfg = b.construct(b.ENABLE(true), b.MODE(5));
+///         SYSTICK.CSR = cfg; // a single store
+/// @endcode
+/// @details `builder<T>` is the builder of the owner T: a constant object of (a class derived from)
+///          T, whose fields make field values when called: `b.FIELD(value)`,
+///          `b.SET(index, value)` or `b.SET(items)`. The storage value is composed from the field
+///          types alone, without accessing memory through the descriptors, so it is a constant
+///          expression if the values are constant, and constructing the owner executes no bit field
+///          code. The composed value is that of a field write that doesn't read the storage: the
+///          bits of no initialized field are 0, except the ZERO_TO write-action bits of a register,
+///          which are 1 (their no-effect value, see @ref mmreg).
+
+// On MSVC bit fields are `__declspec(property)` accessors, which can't make field values.
+#ifndef _MSC_VER
+
+namespace bitfilled
+{
+namespace detail
+{
+/// @brief  The owner of the fields of the bit field operations TOps: the owner of a view's fields
+///         is the view's parent (the class that holds the view).
+template <typename TOps>
+struct init_owner
+{
+    using type = owner_of<TOps>::type;
+};
+template <typename TOps>
+    requires requires { typename TOps::parent_type; }
+struct init_owner<TOps>
+{
+    using type = TOps::parent_type;
+};
+
+/// @brief  I is a bit field (set) value of TOwner (a @ref field_init or @ref item_init):
+///         its field belongs to TOwner, or to a base class of it.
+template <typename I, typename TOwner>
+concept init_of = requires {
+    typename I::field_type;
+    typename std::bool_constant<I::fixed_range>;
+    typename std::integral_constant<std::size_t, I::first_bit>;
+    typename std::integral_constant<std::size_t, I::last_bit>;
+} and std::derived_from<TOwner, typename init_owner<typename I::field_type::ops_type>::type>;
+
+/// @return whether the bit ranges of the initialized fields are disjoint (an overlap is likely a
+///         mistake, e.g. the same field twice, as only the later value would remain)
+template <typename... TInits>
+consteval bool disjoint_fields()
+{
+    constexpr std::size_t count = sizeof...(TInits);
+    constexpr std::array<bool, count> fixed{TInits::fixed_range...};
+    constexpr std::array<std::size_t, count> first{TInits::first_bit...};
+    constexpr std::array<std::size_t, count> last{TInits::last_bit...};
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        for (std::size_t j = i + 1; j < count; ++j)
+        {
+            if (fixed.at(i) and fixed.at(j) and (first.at(i) <= last.at(j)) and
+                (first.at(j) <= last.at(i)))
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+} // namespace detail
+
+/// @brief  The owner can be composed from the bit field values: its operations compose storage
+///         values, the values belong to its fields, and the fields' bit ranges don't overlap
+///         (except the items of bit field sets, whose positions are only known when composing).
+template <typename TOwner, typename... TInits>
+concept ComposableFrom =
+    BitfieldStorage<TOwner> and ComposingOps<typename TOwner::bf_ops> and
+    (detail::init_of<TInits, TOwner> and ...) and detail::disjoint_fields<TInits...>();
+
+/// @brief  The type of the builder of a bit field owner (see @ref builder): an owner, whose fields
+///         make field values when called, and which constructs owners from them.
+/// @tparam TOwner: the bit field owner
+template <BitfieldStorage TOwner>
+struct builder_t : public TOwner
+{
+    constexpr builder_t() = default;
+    /// @brief  The builder holds no value, so a copy (`constexpr auto b = builder<T>;`)
+    ///         is the same, even of owners that can't be copied (e.g. write-only registers).
+    constexpr builder_t(const builder_t& /*other*/) : TOwner() {}
+    constexpr builder_t(builder_t&& /*other*/) noexcept : TOwner() {}
+    builder_t& operator=(const builder_t&) = delete;
+    builder_t& operator=(builder_t&&) = delete;
+    ~builder_t() = default;
+
+    /// @brief  Composes the storage value of an owner from its field values,
+    ///         e.g. to write a write-only register in a single store:
+    ///         `PERIPH.CMD = b.compose(b.OPCODE(0x42));`
+    /// @return the storage value: the integer of a host integer or register, the bytes of a packed
+    ///         integer or byte array
+    /// @details The values are applied in the given order, so a set item overrides an overlapping
+    ///          field before it.
+    template <typename... TInits>
+        requires ComposableFrom<TOwner, TInits...>
+    [[nodiscard]] constexpr auto compose(const TInits&... inits) const
+    {
+        using ops = TOwner::bf_ops;
+        auto storage = ops::initial_value();
+        (inits.apply(storage), ...);
+        return storage;
+    }
+
+    /// @brief  Constructs an owner from its field values, e.g.
+    ///         `constexpr csr cfg = b.construct(b.ENABLE(true), b.MODE(5));`
+    /// @details The owner is constructed from the @ref compose d storage value, by the superclass
+    ///          constructor that the owner inherits (@ref BF_COPY_SUPERCLASS), or by aggregate
+    ///          initialization (@ref BF_OWNER). Write-once registers can be constructed too, then
+    ///          stored in the register in a single write: `PERIPH.CFG = b.construct(...);`
+    template <typename... TInits>
+        requires ComposableFrom<TOwner, TInits...>
+    [[nodiscard]] constexpr TOwner construct(const TInits&... inits) const
+    {
+        return detail::construct_owner<TOwner>(compose(inits...));
+    }
+};
+
+/// @brief  The builder of the bit field owner TOwner, which constructs owners from field values:
+///         `constexpr auto b = builder<csr>; b.construct(b.ENABLE(true), ...)`.
+/// @details It is a constant object, as the fields only make values on constant owners
+///          (so that `REG.FIELD(value)` can't be mistaken for a write). A (const) copy works
+///          the same.
+template <BitfieldStorage TOwner>
+inline constexpr builder_t<TOwner> builder{};
+
+} // namespace bitfilled
+
+#endif // _MSC_VER
+
+// SPDX-License-Identifier: MPL-2.0
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <concepts>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <optional>
+#include <span>
+#include <utility>
 
 #include <type_traits>
 
