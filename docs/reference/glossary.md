@@ -8,6 +8,10 @@
 : A register field with a write action (`BF_MMREGBITS_ACT`), which provides `clear()`, `set()` or
   `toggle()`, writing the value that triggers the action.
 
+**Atomic storage**
+: A containing type of atomic integers, the words (`atomic_storage`), whose fields have named atomic
+  operations (`load()`, `store()`, `fetch_add()`, ...) instead of operators.
+
 **Bit-band**
 : A feature of Arm Cortex-M3/M4 cores that maps each bit of a memory region to a word of an alias
   region, so a single bit is written in one bus transaction. Used by the `bitband<BASE>` policy.
@@ -25,7 +29,7 @@
 
 **Containing type**
 : A library type that holds the storage of fields and defines their operations: `host_integer`,
-  `packed_integer`, `bytes`, `mmreg`, `mmreg_array`. Owners derive from one. Also called the
+  `packed_integer`, `bytes`, `mmreg`, `mmreg_array`, `atomic_storage`. Owners derive from one. Also called the
   storage type, or `superclass` in the code.
 
 **Descriptor**
@@ -64,7 +68,8 @@
   arrays spanning the registers, and fields of single registers.
 
 **Snapshot**
-: A non-volatile copy of a register, taken with a single read, whose fields are then read in RAM.
+: A non-volatile copy of a register, taken with a single read, whose fields are then read in RAM. Also
+  the plain owner that holds the fields of an atomic storage, taken with a single atomic load.
 
 **Span**
 : A bit field set over the registers of a register array, with a fixed number of items per register

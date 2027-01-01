@@ -81,6 +81,11 @@ register's value.
 
 See [`example/builder.cpp`](../../example/builder.cpp).
 
+## Atomic storage
+
+A value made by the builder of the plain owner is stored in an [atomic storage](atomic-storage.md) with
+the same fields at once: `shared.store(b.construct(b.ready(true), b.count(3)));`.
+
 ## Custom storage
 
 The builder composes the value with the operations' `initial_value()`, `compose_field()` and

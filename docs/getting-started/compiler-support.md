@@ -47,6 +47,7 @@ features, which are built on the descriptors.
 - Register arrays and spans: `BF_MMREGARRAY`, `BF_MMREGARRAY_MODWRITE`, `BF_REGARRAY`,
   `BF_MMREGBITSPAN`, `BF_MMREGBITSPAN_REVERSE`, `BF_MMREGBITSPAN_ACT`, `BF_MMREGBITS_AT`,
   `BF_MMREGBITS_AT_ACT`, `BF_MMREGBITSET_AT`, `BF_MMREGBITSET_AT_ACT`.
+- Atomic storage (`atomic_storage`), as a property has no member functions.
 - Constructing from field values (`bitfilled::builder`), as a property can't make a field value.
 - Assigning or reading a whole bit field set as an integer (`x.bitset = 0x00FF;`), and copying a
   whole set (`a.set = b.set;`): copy it item by item instead.

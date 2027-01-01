@@ -112,6 +112,23 @@ the storage back (it skips the read when no other bit needs preserving, see
 as you would without bitfilled. Single-bit writes through [bit-band](../users-guide/operations.md#bit-banding)
 are single stores.
 
+For data in memory that threads or interrupt handlers share, use
+[`atomic_storage`](../users-guide/atomic-storage.md), whose fields have atomic operations:
+`shared.ready.store(true)`, `shared.count.fetch_add(1)`.
+
+## Can I put an owner in a `std::atomic`?
+
+No, `std::atomic<OWNER>` doesn't compile if the owner has fields: it needs a trivially copyable type,
+and assigning an owner assigns field by field. Use
+[`atomic_storage`](../users-guide/atomic-storage.md), which can also be loaded, stored and updated as a
+whole, through a plain owner with the same fields.
+
+## Why doesn't `shared.field = 1;` compile on atomic storage?
+
+The fields of [atomic storage](../users-guide/atomic-storage.md) have named operations instead of
+operators: write `shared.field.store(1);` and `shared.field.load()`. With operators,
+`shared.count = shared.count + 1;` would look atomic, but lose updates between its two accesses.
+
 ## How wide are register accesses?
 
 A register is always accessed as a whole, with its storage type (`std::uint32_t` for a 32-bit

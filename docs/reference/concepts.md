@@ -20,6 +20,7 @@ on) and the accessor concepts don't apply there.
 |---|---|
 | `BitfieldStorage<T>` | a containing type, or a class derived from one: it names its containing type `superclass`, and its operations `bf_ops` |
 | `BitfieldOwner<T>` | an owner whose fields add no storage, and whose construction, copy and destruction run no code (write-only registers aren't copyable) |
+| `SnapshotOwner<T, WORD>` | a plain owner of an integer with the bits of `WORD`, which holds a snapshot of an [atomic storage](../users-guide/atomic-storage.md) |
 | `DefinesWriteActions<T>`, `DefinesZeroFill<T>` | storage with write-action masks, with a zero-fill mask |
 | `ValidWriteMasks<ONE_TO, ZERO_TO[, ZERO_FILL]>` | disjoint masks of the same integer type |
 
@@ -38,6 +39,8 @@ static_assert(bitfilled::BitfieldOwner<my_type<8>>);
 | `WriteActionOps<OPS>` | operations with constant `one_to_mask()` and `zero_to_mask()` |
 | `ComposingOps<OPS>` | operations that compose storage values without memory access, for the builder |
 | `SpanOps<OPS>` | the operations of a register array, for spans |
+| `WordOps<OPS>` | operations of a storage of words that are accessed one at a time (`atomic_storage`), with a constant `in_one_word(first_bit, last_bit)` |
+| `LocatesField<OPS, PROPS>`, `LocatesItems<OPS, PROPS>` | operations that locate the field, or the items of the set, of `PROPS` (`const` for a const owner) in an atomic word |
 | `ReadsField`, `WritesField`, `ReadsItems`, `WritesItems`, `ReadsItemsAt`, `WritesItemsAt` | operations that provide the accessor of a given field or set, for a const or volatile owner |
 
 See [custom operations](../users-guide/operations.md#custom-operations).
@@ -49,6 +52,7 @@ See [custom operations](../users-guide/operations.md#custom-operations).
 | `BitRangeFitsStorage<OPS, FIRST, LAST>` | a range within the storage |
 | `BitRangeFitsValue<T, FIRST, LAST>` | a range that fits in the value type (exactly 1 bit for `bool`) |
 | `ItemsFitStorage`, `GroupsFitStorage` | non-empty sets and group arrays within the storage |
+| `BitRangeInOneWord<OPS, FIRST, LAST>`, `ItemsInOneWord<OPS, SIZE, COUNT, OFFSET[, STRIDE]>` | a range, or the items of a set, that don't cross the words of the storage; always satisfied unless the operations are `WordOps` |
 | `DefinableField`, `DefinableItems`, `DefinableSpan` | the complete checks of a field, set and span definition |
 
 These are the constraints of the descriptor templates. A definition that fails them is a compile

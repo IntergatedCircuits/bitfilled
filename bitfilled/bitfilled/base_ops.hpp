@@ -93,6 +93,31 @@ struct storage_value_tag
 {
     explicit storage_value_tag() = default;
 };
+
+/// @brief  Constructs an owner from its whole storage value: by the superclass constructor that the
+///         owner inherits (@ref BF_COPY_SUPERCLASS), or by aggregate initialization
+///         (@ref BF_OWNER). It executes no bit field code.
+template <typename TOwner, typename TValue>
+constexpr TOwner construct_owner(const TValue& value)
+{
+    if constexpr (std::is_constructible_v<TOwner, storage_value_tag, const TValue&>)
+    {
+        return TOwner(storage_value_tag{}, value);
+    }
+    else
+    {
+        // an aggregate: the superclass is constructed from the value, the (empty) bit field
+        // descriptors are value-initialized, which is what the omitted initializers are for
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#endif
+        return TOwner(typename TOwner::superclass(storage_value_tag{}, value));
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
+    }
+}
 } // namespace detail
 
 /// @brief  The access rights of a bit field are limited by the access rights of its storage.
@@ -170,6 +195,8 @@ constexpr void check_field()
     static_assert((FIRST_BIT > LAST_BIT) or
                       BitRangeFitsValue<typename TOps::int_type, FIRST_BIT, LAST_BIT>,
                   "bit field is wider than the integer type of its operations");
+    static_assert((FIRST_BIT > LAST_BIT) or BitRangeInOneWord<TOps, FIRST_BIT, LAST_BIT>,
+                  "bit field crosses the words of its storage");
 }
 
 /// @brief  Reports why a bit field set isn't @ref DefinableItems, one cause at a time.
@@ -190,6 +217,8 @@ constexpr void check_items()
                   "bit field set item is wider than its value type");
     static_assert((ITEM_SIZE == 0) or BitRangeFitsValue<typename TOps::int_type, 0, ITEM_SIZE - 1>,
                   "bit field set item is wider than the integer type of its operations");
+    static_assert((ITEM_SIZE == 0) or ItemsInOneWord<TOps, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>,
+                  "bit field set item crosses the words of its storage");
 }
 } // namespace detail
 

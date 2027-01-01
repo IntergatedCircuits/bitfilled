@@ -34,6 +34,11 @@ A descriptor is an empty class. Its template arguments are everything it knows: 
 the operations, the access rights and the bit range. Reading it calls
 `bf_ops::get_field<T, FIRST_BIT, LAST_BIT>(*this)`, writing it calls `set_field`.
 
+The operations of [atomic storage](atomic-storage.md) have no such accessors, so its fields have no
+operators. They provide `locate`, which returns the atomic word that holds the field and the field's
+position in it, and the descriptor's named functions (`load()`, `store()`, ...) work on that
+location. Indexing a set returns the same reference to a location, `atomic_field`.
+
 ## The storage isn't the descriptor's
 
 The key point, and the reason the design needs the operations in the tandem: by dereferencing its
@@ -45,7 +50,7 @@ type.
 Therefore the containing type must hold the storage before the fields, and the descriptors must know
 the type of that storage: that's what the operations provide. A mismatch between the storage member
 and the operations type can't be caught at compile time, so use the library's containing types
-(`host_integer`, `packed_integer`, `bytes`, `mmreg`, `mmreg_array`) rather than defining a storage
+(`host_integer`, `packed_integer`, `bytes`, `mmreg`, `mmreg_array`, `atomic_storage`) rather than defining a storage
 member and operations independently.
 
 Everything that follows comes from this design:
@@ -69,12 +74,13 @@ Everything that follows comes from this design:
 The interfaces between the layers are concepts, in `bitfilled/concepts.hpp`:
 
 - storage types and owners: `BitfieldStorage`, `BitfieldOwner`;
-- operations: `FieldOps`, `OpsPolicy`, `WriteActionOps`, `ComposingOps`, `SpanOps`;
+- operations: `FieldOps`, `OpsPolicy`, `WriteActionOps`, `ComposingOps`, `SpanOps`, `WordOps`;
 - field definitions: `DefinableField`, `DefinableItems`, `GroupsFitStorage`, checked as class
   template constraints of the descriptors, and again with `static_assert` in the operations;
 - descriptors: `StatelessField`, `Field`, `FieldSet`, `ReadableField`, `WritableField`, ...;
 - the descriptors' operators are constrained by the operations' accessors (`ReadsField`,
-  `WritesField`, ...), so a write to a read-only field fails at the write, not inside the library.
+  `WritesField`, ...), so a write to a read-only field fails at the write, not inside the library;
+  the named operations of atomic storage are constrained by `LocatesField` and `LocatesItems`.
 
 See the [concepts reference](../reference/concepts.md).
 
@@ -82,5 +88,5 @@ See the [concepts reference](../reference/concepts.md).
 
 MSVC ignores `[[no_unique_address]]`, so descriptors would take space. There, the field macros
 declare `__declspec(property)` accessors of the owner instead, which call the same operations with
-the owner. The descriptor-based features (registers, groups, the builder) aren't available, see
+the owner. The descriptor-based features (registers, groups, atomic storage, the builder) aren't available, see
 [compiler support](../getting-started/compiler-support.md#msvc).

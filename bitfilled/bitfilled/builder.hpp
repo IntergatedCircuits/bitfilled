@@ -130,24 +130,7 @@ struct builder_t : public TOwner
         requires ComposableFrom<TOwner, TInits...>
     [[nodiscard]] constexpr TOwner construct(const TInits&... inits) const
     {
-        const auto value = compose(inits...);
-        if constexpr (std::is_constructible_v<TOwner, detail::storage_value_tag, decltype(value)>)
-        {
-            return TOwner(detail::storage_value_tag{}, value);
-        }
-        else
-        {
-            // an aggregate: the superclass is constructed from the value, the (empty) bit field
-            // descriptors are value-initialized, which is what the omitted initializers are for
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
-#endif
-            return TOwner(typename TOwner::superclass(detail::storage_value_tag{}, value));
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
-        }
+        return detail::construct_owner<TOwner>(compose(inits...));
     }
 };
 

@@ -18,6 +18,7 @@ GCC, Clang and MSVC, and for Cortex-M4.
 | [ipv4_header](../example/ipv4_header.cpp) | `bytes`: a protocol header with big endian fields spanning bytes, and overlapping bit field sets | [Containing types](users-guide/containing-types.md#byte-arrays-with-fixed-endianness) | yes |
 | [runtime_bits](../example/runtime_bits.cpp) | `get_bits` / `set_bits` at run-time positions of byte spans | [Run-time bit ranges](users-guide/runtime-bits.md) | yes |
 | [builder](../example/builder.cpp) | constructing owners from field values, in constant expressions | [Builder](users-guide/builder.md) | no |
+| [atomic_storage](../example/atomic_storage.cpp) | fields shared with an interrupt handler: atomic operations, taking all events, snapshots | [Atomic storage](users-guide/atomic-storage.md) | no |
 | [systick](../example/systick.cpp) | a register map with access rights | [Register maps](users-guide/registers.md) | no |
 | [write_actions](../example/write_actions.cpp) | write-1-to-clear flags, `BF_MMREG_MODWRITE`, `clear()`, `ZERO_FILL` | [Write actions](users-guide/write-actions.md) | no |
 | [write_once](../example/write_once.cpp) | write-once and write-only registers | [Write actions](users-guide/write-actions.md#write-once-registers) | no |

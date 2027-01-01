@@ -28,14 +28,15 @@ endfunction()
 
 # target_coverage(<target>...)
 # Compiles and links the targets with coverage instrumentation, without optimization (so that the
-# lines of inlined code, e.g. of header-only libraries, are attributed to their source).
+# lines of inlined code, e.g. of header-only libraries, are attributed to their source). The counters
+# are atomic, as those of multi-threaded programs are corrupted otherwise, which gcovr rejects.
 function(target_coverage)
     _coverage_supported(SUPPORTED)
     if(NOT SUPPORTED)
         return()
     endif()
     foreach(TARGET ${ARGN})
-        target_compile_options(${TARGET} PRIVATE --coverage -O0)
+        target_compile_options(${TARGET} PRIVATE --coverage -fprofile-update=atomic -O0)
         target_link_options(${TARGET} PRIVATE --coverage)
     endforeach()
 endfunction()

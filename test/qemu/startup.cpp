@@ -42,12 +42,18 @@ extern "C"
         std::printf("FAIL: unexpected exception %lu\n", static_cast<unsigned long>(ipsr));
         std::exit(2);
     }
+
+    // defined by the firmware that enables the SysTick interrupt (atomic.cpp)
+    [[gnu::weak]] void systick_handler()
+    {
+        fault_handler();
+    }
 }
 
 using vector = void (*)();
 
 // initial stack pointer, then the exception handlers (only the system exceptions:
-// the tests don't enable interrupts)
+// the tests don't enable device interrupts)
 [[gnu::section(".vectors"), gnu::used]] const vector vector_table[16] = {
     reinterpret_cast<vector>(&__stack_top),
     reset_handler,
@@ -64,5 +70,5 @@ using vector = void (*)();
     fault_handler, // DebugMonitor
     nullptr,
     fault_handler, // PendSV
-    fault_handler, // SysTick
+    systick_handler,
 };

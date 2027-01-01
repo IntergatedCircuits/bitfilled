@@ -63,6 +63,12 @@ bitfilled_example(builder NO_MSVC OUTPUT
     "initial: 0x2805, modified: 0x280b"
     "header: 45 00 05 dc"
 )
+bitfilled_example(atomic_storage NO_MSVC OUTPUT
+    "events: 0x28, then: 0x00"
+    "state: 2, errors: 2, overrun: 1, events: 0x01, attempts: 2"
+    "word: 0x00800000"
+    "claimed buffers: 33, 40"
+)
 
 # memory-mapped registers (not on MSVC)
 bitfilled_example(systick NO_MSVC OUTPUT

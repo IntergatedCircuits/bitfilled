@@ -15,34 +15,43 @@ endif()
 find_program(QEMU_SYSTEM_ARM qemu-system-arm REQUIRED)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-set(QEMU_TEST ${PROJECT_NAME}-qemu-test)
 set(QEMU_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/mps2-an386.ld)
-add_executable(${QEMU_TEST} main.cpp startup.cpp)
-target_link_libraries(${QEMU_TEST} PRIVATE ${PROJECT_NAME})
-target_compile_options(${QEMU_TEST}
-    PRIVATE
-        -fno-exceptions
-        -fno-rtti
-        -fno-threadsafe-statics
-        -ffunction-sections
-        -fdata-sections
-        -Wall
-        -Wextra
-        -Werror
-        -Wsign-conversion
-        -Wshadow
-        -Wcast-qual
-)
-# newlib's semihosting runtime (rdimon) provides printf and the exit status,
-# startup.cpp replaces its startup code
-target_link_options(${QEMU_TEST}
-    PRIVATE
-        -nostartfiles
-        --specs=rdimon.specs
-        -T${QEMU_LINKER_SCRIPT}
-        -Wl,--gc-sections
-)
-set_target_properties(${QEMU_TEST} PROPERTIES SUFFIX .elf LINK_DEPENDS ${QEMU_LINKER_SCRIPT})
+
+# qemu_firmware(TARGET SOURCE [OPTION...])
+# builds a firmware for the machine from SOURCE, with additional compile and link options
+function(qemu_firmware TARGET SOURCE)
+    add_executable(${TARGET} ${SOURCE} startup.cpp)
+    target_link_libraries(${TARGET} PRIVATE ${PROJECT_NAME})
+    target_compile_options(${TARGET}
+        PRIVATE
+            ${ARGN}
+            -fno-exceptions
+            -fno-rtti
+            -fno-threadsafe-statics
+            -ffunction-sections
+            -fdata-sections
+            -Wall
+            -Wextra
+            -Werror
+            -Wsign-conversion
+            -Wshadow
+            -Wcast-qual
+    )
+    # newlib's semihosting runtime (rdimon) provides printf and the exit status,
+    # startup.cpp replaces its startup code
+    target_link_options(${TARGET}
+        PRIVATE
+            ${ARGN}
+            -nostartfiles
+            --specs=rdimon.specs
+            -T${QEMU_LINKER_SCRIPT}
+            -Wl,--gc-sections
+    )
+    set_target_properties(${TARGET} PROPERTIES SUFFIX .elf LINK_DEPENDS ${QEMU_LINKER_SCRIPT})
+endfunction()
+
+set(QEMU_TEST ${PROJECT_NAME}-qemu-test)
+qemu_firmware(${QEMU_TEST} main.cpp)
 
 # UART0 receives these bytes, one at a time: the next one arrives after the previous one is read
 # from DATA (check_trace.py expects them to be 'r')
@@ -81,3 +90,17 @@ set_tests_properties(${QEMU_TEST}-self-check ${QEMU_TEST}-trace
         TIMEOUT 60
         FAIL_REGULAR_EXPRESSION "FAIL"
 )
+
+# atomic bit field storage shared with an interrupt handler: with std::atomic, and compiled for
+# Cortex-M0+ (the last -mcpu applies), which needs a replacement of it to link; the machine's
+# Cortex-M4 runs both
+set(QEMU_ATOMIC_TEST ${PROJECT_NAME}-qemu-atomic-test)
+qemu_firmware(${QEMU_ATOMIC_TEST} atomic.cpp)
+qemu_firmware(${QEMU_ATOMIC_TEST}-armv6m atomic.cpp -mcpu=cortex-m0plus)
+foreach(ATOMIC_TEST ${QEMU_ATOMIC_TEST} ${QEMU_ATOMIC_TEST}-armv6m)
+    add_test(NAME ${ATOMIC_TEST}
+        COMMAND ${QEMU_SYSTEM_ARM} -M mps2-an386 -nodefaults -nic none -display none
+            -semihosting-config enable=on,target=native -kernel $<TARGET_FILE:${ATOMIC_TEST}>
+    )
+    set_tests_properties(${ATOMIC_TEST} PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "FAIL")
+endforeach()

@@ -20,6 +20,8 @@ The test suite (`test/`, with [boost.ut](https://github.com/boost-ext/ut)) conta
 
 - the unit tests of each header (`bitfilled-test`), and the index checks in their own executable
   (`bitfilled-index-check-test`, which customizes `BITFILLED_ASSERT`);
+- the tests of atomic storage again with ThreadSanitizer (`bitfilled-atomic-tsan-test`), where it
+  works;
 - header self-sufficiency checks: each header compiled on its own, with its usage file from
   `test/header_check/`;
 - the single header check (`bitfilled-single-header-check`), when `quom` is installed
@@ -32,7 +34,7 @@ The test suite (`test/`, with [boost.ut](https://github.com/boost-ext/ut)) conta
 
 The host tests check the value that a field write produces. The QEMU tests check what the host can't
 see: the bus accesses of field writes (skipped reads, write-1-to-clear flags kept, bit-band), on an
-emulated Cortex-M4. They need `arm-none-eabi-gcc`, `qemu-system-arm` and Python 3:
+emulated Cortex-M4, and atomic storage shared with an interrupt handler. They need `arm-none-eabi-gcc`, `qemu-system-arm` and Python 3:
 
 ```sh
 cmake -S . -B build/qemu --toolchain cmake/arm-none-eabi.cmake -DBITFILLED_QEMU_TESTS=ON

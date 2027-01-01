@@ -5,7 +5,8 @@ see, on an emulated Cortex-M4:
 
 - the bus accesses of field writes, e.g. that a write skips the read when no bit needs preserving;
 - the real side effects of write-1-to-clear flags and of reads;
-- bit-band address calculation and its fallback to the base operations.
+- bit-band address calculation and its fallback to the base operations;
+- atomic storage shared by an interrupt handler and the main loop.
 
 ## Running
 
@@ -42,10 +43,11 @@ runs this tree. A failing test fails the job.
 | File | Content |
 |---|---|
 | `main.cpp` | The register types under test and the test cases, with their self-checks |
+| `atomic.cpp` | The atomic storage test, a firmware of its own |
 | `check_trace.py` | Runs the firmware with an access trace, and holds the expected accesses of each case |
 | `startup.cpp` | Vector table, `.bss` initialization, constructors, semihosting exit |
 | `mps2-an386.ld` | Linker script |
-| `CMakeLists.txt` | The firmware and the two CTest tests |
+| `CMakeLists.txt` | The firmwares and the CTest tests |
 
 When adding or changing a case, keep `main.cpp` and the `EXPECTED` table of `check_trace.py` in
 sync.
@@ -84,7 +86,8 @@ UART0 has the side effects the tests need
 
 ## Checks
 
-One firmware image is registered as two CTest tests.
+The firmware of `main.cpp` is registered as two CTest tests. The [atomic storage](#atomic-storage)
+firmwares only check themselves.
 
 1. **Self-checking** (`bitfilled-qemu-test-self-check`). The firmware checks register state after
    each case, prints failures through semihosting, and exits non-zero on failure.
@@ -97,6 +100,28 @@ One firmware image is registered as two CTest tests.
      unexpected case, and on a non-zero exit status of the firmware.
    - Only memory-mapped I/O is traced. Accesses to plain SRAM are not, but bit-band alias accesses
      are, together with the read and write the bit-band device makes on an I/O target.
+
+## Atomic storage
+
+`atomic.cpp` is built twice, both run on the emulated Cortex-M4:
+
+- `bitfilled-qemu-atomic-test` for Cortex-M4, with `std::atomic`, i.e. exclusive accesses;
+- `bitfilled-qemu-atomic-test-armv6m` for Cortex-M0+, which has none. The `ATOMIC` parameter of
+  `atomic_storage` is replaced by a type that masks the interrupts, the one shown in the
+  [user's guide](../../docs/users-guide/atomic-storage.md#targets-without-atomic-read-modify-write).
+  This checks that the replacement is all that the library needs to link.
+
+The SysTick handler and the main loop write different fields and group elements of the same words, and
+increment a shared counter, for 2000 interrupts. No write may be lost:
+
+- the main loop reads back its fields after each write, and the counters are compared at the end;
+- an update of several fields (`fetch_update`) waits for an interrupt in its function, so it's always
+  preempted once, and must be repeated with what the handler wrote;
+- as a control, a separate load and store of the word, with an interrupt between them, loses the
+  handler's write.
+
+These are accesses to plain RAM, which the trace doesn't show, so `check_trace.py` has no cases for them.
+Without `cpsid i` in the replaced word type, the ARMv6-M firmware fails with lost updates.
 
 ## Raising flags
 

@@ -1,4 +1,5 @@
 // IWYU pragma: begin_exports
+#include "bitfilled/atomic_storage.hpp"
 #include "bitfilled/bitband_ops.hpp"
 #include "bitfilled/bits.hpp"
 #include "bitfilled/builder.hpp"

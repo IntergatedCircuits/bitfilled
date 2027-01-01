@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #pragma once
 
+#include <algorithm>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -17,7 +18,8 @@
 ///         operations take the owner instead of the location properties, so neither the
 ///         descriptor concepts (from @ref StatelessField on), nor the accessor concepts
 ///         (@ref ReadsField, @ref WritesField, @ref ReadsItems, @ref WritesItems,
-///         @ref ReadsItemsAt, @ref WritesItemsAt) apply there.
+///         @ref ReadsItemsAt, @ref WritesItemsAt, @ref LocatesField, @ref LocatesItems) apply
+///         there.
 
 namespace bitfilled
 {
@@ -85,11 +87,17 @@ concept ValidWriteMasks =
 ///            limit the access rights of the fields (see @ref effective_access).
 ///          Optional, and checked by other concepts:
 ///          - `owner_type`: the class that may copy the descriptors (see @ref owned_ops),
-///          - `one_to_mask()`, `zero_to_mask()`: the write-action bits (@ref WriteActionOps).
+///          - `one_to_mask()`, `zero_to_mask()`: the write-action bits (@ref WriteActionOps),
+///          - `in_one_word(first_bit, last_bit)`: whether the storage holds the bit range in one of
+///            its words, which a field can't cross (@ref WordOps).
 ///          The accessors are templates of the field's bit range, so they can only be checked for
 ///          a given field (@ref ReadsField, @ref WritesField, @ref ReadsItems, @ref WritesItems).
 ///          An accessor is only available if the storage grants the access (e.g. no `set_field`
 ///          for read-only storage), so they must not be required for every field.
+///          The operations of atomic storage (@ref atomic_ops) have none of these accessors, which
+///          gives the fields no operators. They locate the fields instead, for the named atomic
+///          operations: `locate(props)` finds a field (@ref LocatesField), `locate(props, index)`
+///          an item of a bit field set (@ref LocatesItems).
 template <typename TOps>
 concept FieldOps =
     requires {
@@ -187,6 +195,39 @@ concept WritesItemsAt =
     FieldOps<TOps> and requires(detail::ops_param_t<TProps, VOLATILE>& props, std::size_t index,
                                 TVal value) { TOps::set_item(props, index, value); };
 
+/// @brief  The storage of the bit field operations is an array of words of `int_type`, which are
+///         only accessed one at a time (see @ref atomic_storage), so no field can cross them:
+///         `in_one_word(first_bit, last_bit)` is whether the bit range is within one word.
+template <typename TOps>
+concept WordOps = FieldOps<TOps> and requires {
+    typename std::bool_constant<TOps::in_one_word(std::size_t{}, std::size_t{})>;
+};
+
+namespace detail
+{
+/// @brief  The location of a field in an atomic word (see @ref atomic_location).
+template <typename T>
+concept field_location = requires(const T& location) {
+    location.word;
+    { location.shift } -> std::convertible_to<std::size_t>;
+};
+} // namespace detail
+
+/// @brief  The bit field operations locate the field of TProps (a @ref bitfield_props, const for
+///         the fields of const owners) in an atomic word: `locate(TProps&)`. It is only available
+///         if one word holds the field.
+template <typename TOps, typename TProps>
+concept LocatesField = FieldOps<TOps> and requires(TProps& props) {
+    { TOps::locate(props) } -> detail::field_location;
+};
+
+/// @brief  The bit field operations locate the items of TProps (a @ref regbitfieldset_props, const
+///         for the sets of const owners) in an atomic word: `locate(TProps&, index)`.
+template <typename TOps, typename TProps>
+concept LocatesItems = FieldOps<TOps> and requires(TProps& props, std::size_t index) {
+    { TOps::locate(props, index) } -> detail::field_location;
+};
+
 /// @brief  The bit field operations of a register array (@ref span_ops): the fields span
 ///         `reg_count()` registers, each accessed by the register's own operations `reg_ops`,
 ///         which also bound the fields (`storage_bits()` is the width of one register).
@@ -238,6 +279,47 @@ concept BitfieldOwner =
     // write-only registers can't be copied, as their value can't be read
     (std::is_trivially_copy_constructible_v<T> or not std::is_copy_constructible_v<T>);
 
+namespace detail
+{
+/// @return whether a field write keeps all other bits of the storage: it has neither write-action
+///         bits, which are written with their no-effect value, nor zero-fill bits
+template <typename TOps>
+consteval bool keeps_other_bits()
+{
+    bool keeps = true;
+    if constexpr (requires { TOps::one_to_mask(); })
+    {
+        keeps = keeps and (TOps::one_to_mask() == 0);
+    }
+    if constexpr (requires { TOps::zero_to_mask(); })
+    {
+        keeps = keeps and (TOps::zero_to_mask() == 0);
+    }
+    if constexpr (requires { TOps::zero_fill_mask(); })
+    {
+        keeps = keeps and (TOps::zero_fill_mask() == 0);
+    }
+    return keeps;
+}
+} // namespace detail
+
+/// @brief  A plain (not atomic) bit field owner that holds a snapshot of an atomic word of
+///         type WORD (see @ref atomic_storage): its storage is one integer
+///         (@ref host_integer, or a readable @ref mmreg) with the bits of WORD, which it is
+///         constructed from and converted to.
+///         Packed integers and byte arrays aren't, as their bit numbers depend on their byte order.
+///         Nor are registers with write-action or zero-fill bits (@ref BF_MMREG_MODWRITE): writing
+///         a field of the snapshot would change these bits too, and so lose the values of others.
+template <typename T, typename WORD>
+concept SnapshotOwner =
+    BitfieldOwner<T> and std::is_trivially_copy_constructible_v<T> and
+    ComposingOps<typename T::bf_ops> and
+    std::same_as<decltype(T::bf_ops::initial_value()), typename T::bf_ops::int_type> and
+    (sizeof(T) == sizeof(WORD)) and
+    (value_bits<typename T::bf_ops::int_type> == value_bits<WORD>) and
+    detail::keeps_other_bits<typename T::bf_ops>() and
+    requires(const T& owner) { static_cast<WORD>(owner); };
+
 // ---------------------------------------------------------------------------------------------
 // bit field definitions
 
@@ -268,23 +350,60 @@ template <typename T, std::size_t FIRST_BIT, std::size_t LAST_BIT>
 concept BitRangeFitsValue =
     BitfieldValue<T> and (FIRST_BIT <= LAST_BIT) and (1 + LAST_BIT - FIRST_BIT <= value_bits<T>);
 
+/// @brief  The bit range [FIRST_BIT, LAST_BIT] doesn't cross the words of the storage, if the
+///         storage consists of words that are accessed one at a time (@ref WordOps).
+template <typename TOps, std::size_t FIRST_BIT, std::size_t LAST_BIT>
+concept BitRangeInOneWord = (not WordOps<TOps>) or TOps::in_one_word(FIRST_BIT, LAST_BIT);
+
+namespace detail
+{
+/// @return whether each item of a bit field set is within one word of the storage
+template <typename TOps, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
+          std::size_t STRIDE>
+consteval bool items_in_one_word()
+{
+    // the items' positions within their word repeat after as many items as the word has bits
+    constexpr std::size_t count = std::min(ITEM_COUNT, value_bits<typename TOps::int_type>);
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        const std::size_t first_bit = OFFSET + (i * STRIDE);
+        if (not TOps::in_one_word(first_bit, first_bit + ITEM_SIZE - 1))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+} // namespace detail
+
+/// @brief  No item of a bit field set crosses the words of the storage (see
+///         @ref BitRangeInOneWord). The set as a whole may.
+template <typename TOps, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
+          std::size_t STRIDE = ITEM_SIZE>
+concept ItemsInOneWord =
+    (not WordOps<TOps>) or detail::items_in_one_word<TOps, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>();
+
 /// @brief  A bit field of value type T over the bit range [FIRST_BIT, LAST_BIT] can be defined
 ///         with the bit field operations: the range fits in the storage, and its width fits in
-///         both the value type and the integer type of the operations.
+///         both the value type and the integer type of the operations. In a storage of several
+///         words (e.g. @ref atomic_storage), the range must be within one of them.
 template <typename T, typename TOps, std::size_t FIRST_BIT, std::size_t LAST_BIT>
 concept DefinableField = BitfieldValue<T> and BitRangeFitsStorage<TOps, FIRST_BIT, LAST_BIT> and
                          BitRangeFitsValue<T, FIRST_BIT, LAST_BIT> and
-                         BitRangeFitsValue<typename TOps::int_type, FIRST_BIT, LAST_BIT>;
+                         BitRangeFitsValue<typename TOps::int_type, FIRST_BIT, LAST_BIT> and
+                         BitRangeInOneWord<TOps, FIRST_BIT, LAST_BIT>;
 
 /// @brief  A bit field set of value type T can be defined with the bit field operations
 ///         (see @ref ItemsFitStorage): the items fit in the storage, and the width of an item fits
-///         in both the value type and the integer type of the operations.
+///         in both the value type and the integer type of the operations. In a storage of several
+///         words, each item must be within one of them.
 template <typename T, typename TOps, std::size_t ITEM_SIZE, std::size_t ITEM_COUNT,
           std::size_t OFFSET, std::size_t STRIDE = ITEM_SIZE>
 concept DefinableItems =
     BitfieldValue<T> and ItemsFitStorage<TOps, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE> and
     BitRangeFitsValue<T, 0, ITEM_SIZE - 1> and
-    BitRangeFitsValue<typename TOps::int_type, 0, ITEM_SIZE - 1>;
+    BitRangeFitsValue<typename TOps::int_type, 0, ITEM_SIZE - 1> and
+    ItemsInOneWord<TOps, ITEM_SIZE, ITEM_COUNT, OFFSET, STRIDE>;
 
 /// @brief  COUNT items (or group array elements), REG_ITEMS of them in each register, fill every
 ///         register of the register array of the operations, and no more: the last register

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 #pragma once
 
+#include <atomic>
 #include <concepts>
 #include <cstddef>
 #include "bitfilled/access.hpp"
+#include "bitfilled/atomic_field.hpp"
 #include "bitfilled/base_ops.hpp"
 #include "bitfilled/concepts.hpp"
+#include "bitfilled/macros.hpp"
 #include <type_traits>
 
 namespace bitfilled
@@ -192,6 +195,9 @@ struct regbitfield_reference : public T::props_type
 ///          - assignment between bit fields copies the field value, not the descriptor.
 ///          A field with a write ACTION (SVD modifiedWriteValues, e.g. oneToClear) gets the
 ///          corresponding member function (e.g. `clear()`), which writes the trigger value.
+///          The fields of an atomic storage (@ref atomic_storage), whose operations only locate the
+///          field (@ref LocatesField), have the named operations of @ref atomic_field instead of
+///          the operators.
 template <BitfieldValue T, FieldOps TOps, enum access ACCESS, std::size_t FIRST_BIT,
           std::size_t LAST_BIT = FIRST_BIT, enum write_action ACTION = write_action::none>
     requires(DefinableField<T, TOps, FIRST_BIT, LAST_BIT> and
@@ -308,6 +314,56 @@ struct regbitfield
     }
     // clang-format on
 
+#ifndef _MSC_VER
+  private:
+    /// whether the field is in an atomic word, and can be read, written, or both
+    static constexpr bool atomic_reads =
+        is_readable<access_rights> and LocatesField<TOps, const props_type>;
+    static constexpr bool atomic_writes =
+        is_writeable<access_rights> and LocatesField<TOps, props_type>;
+    static constexpr bool atomic_updates = atomic_reads and atomic_writes;
+    /// @return the reference to the field in its atomic word, which has its named operations
+    template <typename TSelf>
+    static auto located(TSelf& self)
+    {
+        return detail::make_atomic_field<T, props_type::size_bits(), access_rights>(
+            TOps::locate(detail::descriptor_cast<props_type>(self)));
+    }
+
+  public:
+    /// @brief  The named atomic operations of a field of atomic storage, see @ref atomic_field.
+    [[nodiscard]] T load(std::memory_order order = std::memory_order_seq_cst) const
+        requires atomic_reads
+    {
+        return located(*this).load(order);
+    }
+    void store(T value, std::memory_order order = std::memory_order_seq_cst)
+        requires atomic_writes
+    {
+        located(*this).store(value, order);
+    }
+    T exchange(T value, std::memory_order order = std::memory_order_seq_cst)
+        requires atomic_updates
+    {
+        return located(*this).exchange(value, order);
+    }
+    bool compare_exchange(T& expected, T value, std::memory_order order = std::memory_order_seq_cst)
+        requires atomic_updates
+    {
+        return located(*this).compare_exchange(expected, value, order);
+    }
+    T fetch_add(T value, std::memory_order order = std::memory_order_seq_cst)
+        requires(atomic_updates and detail::countable<T>)
+    {
+        return located(*this).fetch_add(value, order);
+    }
+    T fetch_sub(T value, std::memory_order order = std::memory_order_seq_cst)
+        requires(atomic_updates and detail::countable<T>)
+    {
+        return located(*this).fetch_sub(value, order);
+    }
+#endif // _MSC_VER
+
   private:
     using action_bits = detail::write_action_bits<TOps, ACTION>;
     static constexpr auto field_bits() noexcept
@@ -379,6 +435,9 @@ using bitfield = regbitfield<T, TOps, access::readwrite, FIRST_BIT, LAST_BIT>;
 ///          for read-only sets, and a @ref regbitfield_reference proxy for writeable sets.
 ///          A set with a write ACTION gets the corresponding member functions, for one item
 ///          (e.g. `clear(index)`) and for all items (e.g. `clear()`).
+///          The items of a set in an atomic storage (@ref atomic_storage) are accessed by the named
+///          operations of the @ref atomic_field that indexing returns. If all items are in one
+///          word, they can be loaded, stored and exchanged at once.
 template <BitfieldValue T, FieldOps TOps, enum access ACCESS, std::size_t ITEM_SIZE,
           std::size_t ITEM_COUNT, std::size_t OFFSET = 0,
           enum write_action ACTION = write_action::none>
@@ -593,6 +652,64 @@ struct regbitfieldset
             detail::descriptor_cast<props_type>(*this), pos};
     }
     // clang-format on
+
+#ifndef _MSC_VER
+  private:
+    /// @return the reference to the item in its atomic word, with the given access rights
+    template <enum access RIGHTS, typename TSelf>
+    static BITFILLED_ALWAYS_INLINE auto located_item(TSelf& self, std::size_t pos)
+    {
+        return detail::make_atomic_field<T, ITEM_SIZE, RIGHTS>(
+            TOps::locate(detail::descriptor_cast<props_type>(self), pos));
+    }
+    /// whether all items are in one atomic word, and can be read, written, or both
+    static constexpr bool atomic_reads_whole =
+        is_readable<access_rights> and LocatesField<TOps, const whole_props_type>;
+    static constexpr bool atomic_writes_whole =
+        is_writeable<access_rights> and LocatesField<TOps, whole_props_type>;
+    /// @return the reference to all items in their atomic word, as a single integer field
+    template <typename TSelf>
+    static auto located_whole(TSelf& self)
+    {
+        return detail::make_atomic_field<typename TOps::int_type, total_bits, access_rights>(
+            TOps::locate(detail::descriptor_cast<whole_props_type>(self)));
+    }
+
+  public:
+    /// @return the reference to an item of a set in atomic storage, which has its named operations
+    ///         (only `load()` through a const set), see @ref atomic_field
+    BITFILLED_ALWAYS_INLINE auto operator[](std::size_t pos)
+        requires(LocatesItems<TOps, props_type>)
+    {
+        return located_item<access_rights>(*this, pos);
+    }
+    BITFILLED_ALWAYS_INLINE auto operator[](std::size_t pos) const
+        requires(LocatesItems<TOps, const props_type>)
+    {
+        return located_item<access_rights & access::read>(*this, pos);
+    }
+    /// @return all items of a set in one atomic word at one point in time, as an integer
+    ///         (item 0 in the least significant bits)
+    [[nodiscard]] auto load(std::memory_order order = std::memory_order_seq_cst) const
+        requires atomic_reads_whole
+    {
+        return located_whole(*this).load(order);
+    }
+    /// @brief  Writes all items of a set in one atomic word at once, from an integer.
+    void store(TOps::int_type items, std::memory_order order = std::memory_order_seq_cst)
+        requires atomic_writes_whole
+    {
+        located_whole(*this).store(items, order);
+    }
+    /// @brief  Writes all items of a set in one atomic word at once, e.g. `events.exchange(0)`
+    ///         takes all pending events.
+    /// @return their previous values, as an integer
+    auto exchange(TOps::int_type items, std::memory_order order = std::memory_order_seq_cst)
+        requires(atomic_reads_whole and atomic_writes_whole)
+    {
+        return located_whole(*this).exchange(items, order);
+    }
+#endif // _MSC_VER
 
   private:
     using action_bits = detail::write_action_bits<TOps, ACTION>;

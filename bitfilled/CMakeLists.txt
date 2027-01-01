@@ -1,6 +1,8 @@
 set(BITFILLED_HEADERS
     bitfilled.hpp
     ${PROJECT_NAME}/access.hpp
+    ${PROJECT_NAME}/atomic_field.hpp
+    ${PROJECT_NAME}/atomic_storage.hpp
     ${PROJECT_NAME}/base_ops.hpp
     ${PROJECT_NAME}/bitband_ops.hpp
     ${PROJECT_NAME}/bits.hpp

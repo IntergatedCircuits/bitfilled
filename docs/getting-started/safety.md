@@ -53,6 +53,24 @@ Copying a field's *value* is allowed: `a.field = b.field;` assigns the value.
 See [register maps](../users-guide/registers.md) and
 [write actions](../users-guide/write-actions.md).
 
+## Atomic access
+
+The fields of [atomic storage](../users-guide/atomic-storage.md) are only accessed by named operations,
+so an expression can't hide that it consists of several accesses:
+
+| Mistake | Example | Result |
+|---|---|---|
+| A write or read that isn't visibly atomic | `shared.count = 1;`, `unsigned n = shared.count;` | compile error: use `store()`, `load()` |
+| An update made of two accesses | `shared.count = shared.count + 1;` | compile error, use `shared.count.fetch_add(1)` |
+| A condition on two loads, which may be inconsistent | `if (shared.ready && shared.events[0])` | compile error: both need `load()`, or take a snapshot |
+| A field (or an item of a set) that crosses the atomic words | `BF_BITS(std::uint8_t, 28, 35) f;` with 32-bit words | compile error |
+| Accessing several words at once | `load<PLAIN>()`, or `exchange()` of a whole set, over several words | compile error |
+| A snapshot type of another size or byte order | `shared.load<PLAIN>()` with a big endian `packed_integer` | compile error |
+| Adding to a `bool` or an enumeration | `shared.ready.fetch_add(1);` | compile error |
+| Copying the shared object | `auto copy = shared;` | compile error |
+
+`shared.count.store(shared.count.load() + 1)` can't be prevented, but its two accesses are visible.
+
 ## Composed values
 
 The [builder](../users-guide/builder.md) checks the fields it composes a value from:
@@ -85,4 +103,5 @@ Some mistakes depend on run-time values:
 - **The address of a register map** is a `reinterpret_cast` of the address you give.
 - **Atomicity**: a field write is a read-modify-write of its storage, as with standard bit fields.
   Guard registers shared with interrupts as you would without bitfilled (single-bit writes through
-  [bit-band](../users-guide/operations.md#bit-banding) are the exception).
+  [bit-band](../users-guide/operations.md#bit-banding) are the exception). For shared data in memory,
+  use [atomic storage](../users-guide/atomic-storage.md).

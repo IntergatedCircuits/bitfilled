@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include "bitfilled/access.hpp"
 #include "bitfilled/base_ops.hpp"
 #include "bitfilled/bits.hpp" // IWYU pragma: keep (the field types of the groups' macros)
 #include "bitfilled/concepts.hpp"
 #include "bitfilled/macros.hpp"
+#include "bitfilled/size.hpp"
 #include "bitfilled/span_props.hpp"
 #include <type_traits>
 
@@ -66,6 +68,8 @@ struct group_reference;
 ///          In a register array (@ref span_ops), the elements span the registers, REG_ELEMS
 ///          elements per register: the fields of the indexed element are accessed as the items
 ///          of a bit field span (@ref regbitfieldspan_props), so as strided items of a register.
+///          In an atomic storage (@ref atomic_storage), the storage's operations locate these items
+///          instead of accessing them.
 /// @tparam TOps: the bit field operations of the group array's owner
 /// @tparam TStorage: the group array descriptor, with the cv-qualifiers of the indexed object
 /// @tparam REG_ELEMS: the number of elements per register (all of them, unless the elements
@@ -105,6 +109,8 @@ struct group_ops
   private:
     /// whether the elements span the registers of a register array
     static constexpr bool spans = SpanOps<TOps>;
+    /// whether the elements are those of a volatile owner
+    static constexpr bool volatile_storage = std::is_volatile_v<TStorage>;
 
     /// @return the bits of MASK that are set in every element (of a register), at the position
     ///         of element 0
@@ -130,6 +136,21 @@ struct group_ops
         requires requires { TOps::zero_to_mask(); }
     {
         return in_every_element(TOps::zero_to_mask());
+    }
+    /// @return whether the bits are within one word of the storage in every element
+    static constexpr bool in_one_word(std::size_t first_bit, std::size_t last_bit)
+        requires(WordOps<TOps>)
+    {
+        // the elements' positions within their word repeat after as many elements as it has bits
+        constexpr std::size_t count = std::min(COUNT, value_bits<int_type>);
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            if (not TOps::in_one_word(first_bit + (i * STRIDE), last_bit + (i * STRIDE)))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
   private:
@@ -179,16 +200,20 @@ struct group_ops
     }
 
   public:
+    // the accessors are only available if the storage's operations have them (those of an atomic
+    // storage don't), so that the fields' operators are constrained as outside of a group
     template <std::size_t FIRST_BIT, std::size_t LAST_BIT, typename TVal>
     static void set_field(bitfield_props<FIRST_BIT, LAST_BIT>& bf, TVal value)
-        requires(is_writeable<access()>)
+        requires(is_writeable<access()> and
+                 WritesItemsAt<TOps, TVal, field_items<FIRST_BIT, LAST_BIT>, volatile_storage>)
     {
         const auto& ref = data(bf);
         TOps::set_item(storage<field_items<FIRST_BIT, LAST_BIT>>(ref), ref.index, value);
     }
     template <typename TVal, std::size_t FIRST_BIT, std::size_t LAST_BIT>
     static TVal get_field(const bitfield_props<FIRST_BIT, LAST_BIT>& bf)
-        requires(is_readable<access()>)
+        requires(is_readable<access()> and
+                 ReadsItemsAt<TOps, TVal, field_items<FIRST_BIT, LAST_BIT>, volatile_storage>)
     {
         const auto& ref = data(bf);
         return TOps::template get_item<TVal>(storage<field_items<FIRST_BIT, LAST_BIT>>(ref),
@@ -200,7 +225,9 @@ struct group_ops
     static BITFILLED_ALWAYS_INLINE void
     set_item(regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>& bf,
              std::size_t index, TVal value)
-        requires(is_writeable<access()>)
+        requires(is_writeable<access()> and
+                 WritesItemsAt<TOps, TVal, set_items<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>,
+                               volatile_storage>)
     {
         regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>::check_index(index);
         const auto& ref = data(bf);
@@ -212,13 +239,41 @@ struct group_ops
     static BITFILLED_ALWAYS_INLINE TVal
     get_item(const regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>& bf,
              std::size_t index)
-        requires(is_readable<access()>)
+        requires(is_readable<access()> and
+                 ReadsItemsAt<TOps, TVal, set_items<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>,
+                              volatile_storage>)
     {
         regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>::check_index(index);
         const auto& ref = data(bf);
         return TOps::template get_item<TVal>(
             storage<set_items<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>>(ref),
             set_position<ITEM_COUNT, ITEM_STRIDE>(ref.index, index));
+    }
+
+    /// @return the location of a field of the element in atomic storage (see @ref LocatesField),
+    ///         or of a bit field set that lies in one word in every element
+    template <std::size_t FIRST_BIT, std::size_t LAST_BIT>
+    static auto locate(const bitfield_props<FIRST_BIT, LAST_BIT>& bf)
+        requires(LocatesItems<TOps, copy_cv_t<TStorage, field_items<FIRST_BIT, LAST_BIT>>> and
+                 in_one_word(FIRST_BIT, LAST_BIT))
+    {
+        const auto& ref = data(bf);
+        return TOps::locate(storage<field_items<FIRST_BIT, LAST_BIT>>(ref), ref.index);
+    }
+    /// @return the location of an item of a bit field set of the element in atomic storage
+    ///         (see @ref LocatesItems)
+    template <std::size_t ITEM_SIZE, std::size_t ITEM_COUNT, std::size_t OFFSET,
+              std::size_t ITEM_STRIDE>
+    static BITFILLED_ALWAYS_INLINE auto
+    locate(const regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>& bf,
+           std::size_t index)
+        requires(LocatesItems<
+                 TOps, copy_cv_t<TStorage, set_items<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>>>)
+    {
+        regbitfieldset_props<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>::check_index(index);
+        const auto& ref = data(bf);
+        return TOps::locate(storage<set_items<ITEM_SIZE, ITEM_COUNT, OFFSET, ITEM_STRIDE>>(ref),
+                            set_position<ITEM_COUNT, ITEM_STRIDE>(ref.index, index));
     }
 };
 

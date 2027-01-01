@@ -1,6 +1,8 @@
 include(get_cpm)
 CPMAddPackage("gh:boost-ext/ut@2.3.1")
 include(CTest)
+set(THREADS_PREFER_PTHREAD_FLAG ON)
+find_package(Threads REQUIRED)
 
 add_library(${PROJECT_NAME}-build-test OBJECT main.cpp)
 add_executable(${PROJECT_NAME}-test)
@@ -13,6 +15,7 @@ target_sources(${PROJECT_NAME}-test
         size.test.cpp
         variable_bits.test.cpp
         version.test.cpp
+        $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:atomic.test.cpp>
         $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:builder.test.cpp>
         $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:group.test.cpp>
         $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:mmreg.test.cpp>
@@ -30,6 +33,7 @@ target_link_libraries(${PROJECT_NAME}-build-test
 target_link_libraries(${PROJECT_NAME}-test
     PRIVATE
         ${PROJECT_NAME}-build-test
+        Threads::Threads # atomic.test.cpp
         ut
 )
 add_test(NAME ${PROJECT_NAME}-test COMMAND ${PROJECT_NAME}-test)
@@ -176,6 +180,30 @@ target_compile_options(${TEST_TARGET}
         -Wno-unknown-pragmas
 )
 endforeach()
+
+# the atomic storage tests again with ThreadSanitizer (which excludes AddressSanitizer), where its
+# programs can be built and run: it needs a runtime library, and support for the memory layout of
+# the kernel. It finds data races, not lost updates, which the tests detect by comparing the values.
+include(CheckCXXSourceRuns)
+set(CMAKE_REQUIRED_FLAGS -fsanitize=thread)
+set(CMAKE_REQUIRED_LINK_OPTIONS -fsanitize=thread)
+check_cxx_source_runs("int main() { return 0; }" BITFILLED_THREAD_SANITIZER)
+unset(CMAKE_REQUIRED_FLAGS)
+unset(CMAKE_REQUIRED_LINK_OPTIONS)
+if(BITFILLED_THREAD_SANITIZER)
+    add_executable(${PROJECT_NAME}-atomic-tsan-test atomic.test.cpp main.cpp)
+    target_link_libraries(${PROJECT_NAME}-atomic-tsan-test
+        PRIVATE
+            ${PROJECT_NAME}
+            bitfield_traits
+            Threads::Threads
+            ut
+    )
+    target_compile_options(${PROJECT_NAME}-atomic-tsan-test
+        PRIVATE -fsanitize=thread -Wall -Wextra -Werror)
+    target_link_options(${PROJECT_NAME}-atomic-tsan-test PRIVATE -fsanitize=thread)
+    add_test(NAME ${PROJECT_NAME}-atomic-tsan-test COMMAND ${PROJECT_NAME}-atomic-tsan-test)
+endif()
 
 if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     find_program(CLANG_TIDY_EXE NAMES "clang-tidy" "clang-tidy-20")

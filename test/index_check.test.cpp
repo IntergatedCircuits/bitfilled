@@ -62,6 +62,13 @@ struct mm_array : BF_MMREGARRAY(std::uint32_t, rw, 2)
     BF_MMREGBITSPAN(std::uint8_t, rw, 4, 12, 0, 8) NIBBLES;
     BF_MMREGGROUPS(pair_group, rw, 5, 8, 3) G;
 };
+// atomic storage: the items are in several words, and accessed by their named operations
+struct atomic_sets : bitfilled::atomic_storage<std::uint32_t, 2>
+{
+    BF_OWNER(atomic_sets)
+    BF_BITSET(bool, 1, 40, 0) LINES;
+    BF_GROUPS(pair_group, 3, 8) G;
+};
 #endif
 
 /// @return the number of index check failures of the access
@@ -99,6 +106,12 @@ int main()
         expect(that % failures_of([&] { a.G[4].B[1] = true; }) == 0U);
         expect(that % failures_of([&] { a[1] = a[1]; }) == 0U);
         expect(that % static_cast<std::uint32_t>(a[1]) == 0x0000'5400U);
+
+        atomic_sets s{};
+        expect(that % failures_of([&] { s.LINES[39].store(true); }) == 0U);
+        expect(that % failures_of([&] { [[maybe_unused]] bool v = s.LINES[39].load(); }) == 0U);
+        expect(that % failures_of([&] { s.G[2].B[1].store(true); }) == 0U);
+        expect(that % s.LINES[18].load() == true);
 #endif
     };
     "out of range indexes fail the check"_test = []
@@ -137,6 +150,15 @@ int main()
         expect(that % failures_of([&] { [[maybe_unused]] std::uint8_t v = a.NIBBLES[12]; }) != 0U);
         expect(that % failures_of([&] { a.G[5].A = true; }) != 0U);
         expect(that % failures_of([&] { a.G[0].B[2] = true; }) == 1U);
+
+        // atomic storage checks the index where the item is located
+        atomic_sets s{};
+        const auto& reader = s;
+        expect(that % failures_of([&] { s.LINES[40].store(true); }) == 1U);
+        expect(that % failures_of([&] { [[maybe_unused]] bool v = reader.LINES[40].load(); }) ==
+               1U);
+        expect(that % failures_of([&] { s.G[3].A.store(true); }) != 0U);
+        expect(that % failures_of([&] { s.G[0].B[2].store(true); }) == 1U);
 #endif
     };
 }

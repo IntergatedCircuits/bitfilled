@@ -100,6 +100,8 @@ one set of write-action masks, and the layout is chosen at each access.
 
 Groups work in owners other than registers too, with `BF_VIEW(GROUP)` and
 `BF_GROUPS(GROUP, COUNT, STRIDE)`, which have read-write access. The fields of the group use the
-macros of the owner, e.g. `BF_BITS` in a `host_integer`.
+macros of the owner, e.g. `BF_BITS` in a `host_integer`. In [atomic storage](atomic-storage.md), they
+have its named operations (`shared.channel[i].enable.store(true)`), and a group array may span the
+words, as long as no field crosses them in any element.
 
 See [`example/groups_and_views.cpp`](../../example/groups_and_views.cpp).

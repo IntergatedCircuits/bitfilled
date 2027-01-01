@@ -9,7 +9,9 @@ of the containing type:
 | `bitfilled::base` | `bitfilled/base_ops.hpp` | the storage directly: read, mask, write (the default) |
 | `bitfilled::bitband<BASE>` | `bitfilled/bitband_ops.hpp` | single bits of `volatile` objects through the Cortex-M bit-band alias, the rest as `base` |
 
-`bytes` and `packed_integer` have their own, byte-wise operations, which aren't replaceable.
+`bytes` and `packed_integer` have their own, byte-wise operations, which aren't replaceable, and so has
+[`atomic_storage`](atomic-storage.md): its operations don't access the fields, but locate them in an
+atomic word.
 
 ## `bf_ops` and `bf_mmr_ops`
 
@@ -77,12 +79,17 @@ satisfy `FieldOps`:
 | `static constexpr access access()` | no | the access rights of the storage, which limit those of the fields |
 | `get_field`, `set_field` | per field | read and write a field, given its location properties (`bitfield_props<FIRST_BIT, LAST_BIT>`); `const` / `volatile` overloads as the storage allows |
 | `get_item`, `set_item` | per set | read and write an item of a set, given its properties (`regbitfieldset_props<...>`) and the index |
+| `locate(props)`, `locate(props, index)` | instead of the accessors above | the location (`word`, `shift`) of a field or an item in an atomic word, which gives fields the named operations of [atomic storage](atomic-storage.md) instead of operators (`LocatesField`, `LocatesItems`) |
+| `static constexpr bool in_one_word(first_bit, last_bit)` | no | whether one word of the storage holds the bit range, which fields can't cross (`WordOps`) |
 | `one_to_mask()`, `zero_to_mask()` | for action fields | the [write-action bits](write-actions.md) (`WriteActionOps`) |
 | `initial_value()`, `compose_field()`, `compose_item()` | for the builder | compose a storage value without accessing memory (`ComposingOps`) |
 
 The accessors are only provided where the storage grants the access (e.g. no `set_field` for
 read-only storage): a field's operators are constrained by them (`ReadsField`, `WritesField`, ...),
 so a missing accessor is a compile error at the access.
+
+A `std::atomic` in a custom storage type doesn't make its fields atomic: the `base` operations load the
+storage, and store it in a second access. Use [`atomic_storage`](atomic-storage.md).
 
 The simplest way to write a policy is the way `bitband` is written: derive the operations from
 `bitfilled::base::bitfield_ops<T, ACCESS>`, re-export the members you keep with `using`, and

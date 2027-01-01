@@ -36,6 +36,7 @@ masks.
 | [Write actions and write-once registers](users-guide/write-actions.md) | write-1-to-clear flags, `ZERO_FILL`, `w1` / `rw1` |
 | [Groups and views](users-guide/groups-and-views.md) | several layouts of one register, fields repeated per channel |
 | [Register arrays and spans](users-guide/register-arrays.md) | field arrays that continue in the next register |
+| [Atomic storage](users-guide/atomic-storage.md) | `atomic_storage`: fields shared between threads and interrupt handlers |
 | [Bit field operations](users-guide/operations.md) | `bf_ops`, `bf_mmr_ops`, bit-banding, custom operations |
 | [Run-time bit ranges](users-guide/runtime-bits.md) | `get_bits` / `set_bits` on byte spans |
 | [Standard bit field traits](users-guide/bitfield-traits.md) | `bitfield_traits.hpp`: how your compiler lays out standard bit fields |

@@ -24,6 +24,9 @@ See [owners](../users-guide/owners.md).
 | `BF_BITSET(TYPE, ITEM_SIZE, ITEM_COUNT, OFFSET)` | a read-write set of `ITEM_COUNT` adjacent items | yes |
 | `BF_BITSET_POSTFIX` | written after a set's name: makes it an indexed property on MSVC, nothing elsewhere | yes |
 
+In [atomic storage](../users-guide/atomic-storage.md), the same macros declare fields with named atomic
+operations (as do those for register fields without a write action, and for groups).
+
 See [bit fields and bit field sets](../users-guide/fields.md).
 
 ## Registers

@@ -5,6 +5,15 @@ version may break the API, from 1.0 on the versions follow [Semantic Versioning]
 
 ## [Unreleased]
 
+### Added
+
+- `atomic_storage`: bit fields shared between threads, or with an interrupt handler. Its fields have
+  named atomic operations (`load()`, `store()`, `exchange()`, `compare_exchange()`, `fetch_add()`,
+  `fetch_sub()`) instead of operators, and all fields of one word are read, written or updated at once
+  through a plain owner (a `host_integer`, or an `mmreg` without write-action and zero-fill bits). Its
+  `ATOMIC` parameter replaces `std::atomic` on targets without atomic read-modify-write operations.
+  `bitfilled.hpp` includes `<atomic>` for it. Not available on MSVC.
+
 ### Changed
 
 - **Breaking:** `BF_MMREG(TYPE, ACCESS)` takes no bit field operations argument. Declare
@@ -29,6 +38,8 @@ version may break the API, from 1.0 on the versions follow [Semantic Versioning]
 
 - CMake: configuring with a toolchain that forces the compiler (e.g. the MCUXpresso SDK) failed with
   "No known features for CXX compiler".
+- CMake: `target_coverage()` counts atomically, as the corrupted counters of multi-threaded programs made
+  the coverage report fail.
 
 ## [0.1.0] - 2026-12-27
 

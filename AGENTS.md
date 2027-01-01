@@ -71,6 +71,22 @@ Important constraints when changing or defining containing types:
   field's own operations, `bit_base()` keeps the fields of different registers from overlapping). `regbitfieldspan_props` and
   `span_order` live in `span_props.hpp`, so that `group.hpp` doesn't include `span.hpp` (which
   includes `mmreg.hpp`, which includes `group.hpp`).
+- Atomic storage (`atomic_storage.hpp`) has operations (`atomic_ops`) that only *locate* a field
+  (`locate(props)`, `locate(props, index)`, concepts `LocatesField`, `LocatesItems`), and
+  `atomic_field` (`atomic_field.hpp`) implements the named operations on that location, once, for fields,
+  items and whole sets. Keep `atomic_ops` independent of `base::bitfield_ops`, without `get_*` / `set_*`
+  accessors: an inherited accessor is silently non-atomic, and gives the fields operators. For the same
+  reason `group_ops` constrains its accessors by those of the storage (`WritesItemsAt`, ...).
+  Fields can't cross words, which `DefinableField` / `DefinableItems` check with the operations'
+  `in_one_word()` (`WordOps`; `group_ops` checks every element). A whole set may cross them, so never
+  name its `whole_type` for atomic storage: its whole operations are constrained by
+  `LocatesField<TOps, whole_props_type>`. `locate(props, index)` can't check the word, as `group_ops`
+  locates set items among all bit positions (stride 1).
+  Use nothing of the `ATOMIC` word but the members documented at `atomic_storage` (called with explicit
+  orders), the tests' replacements of it have nothing else. Derive the order of a
+  load or a failed compare-exchange with `detail::load_order`. Compute on words in `wide_type`, as
+  narrow words are promoted to `int`. Lost updates aren't data races: tests must compare values,
+  ThreadSanitizer doesn't find them.
 - Respect register and field access constraints, including volatile access and read-only or
   write-only semantics. Do not bypass them with raw casts or custom operations without a clear
   reason and tests.
@@ -87,7 +103,9 @@ The QEMU tests (`test/qemu/`) cross-compile a Cortex-M4 firmware with `arm-none-
 it on `qemu-system-arm -M mps2-an386`, checking the bus accesses of field writes (read skipped,
 write-1-to-clear flags kept, bit-band) on real (emulated) registers. The expected accesses of each
 case are in `test/qemu/check_trace.py`, keep them in sync with the cases in `test/qemu/main.cpp`
-(details in `test/qemu/README.md`):
+(details in `test/qemu/README.md`). `test/qemu/atomic.cpp` checks atomic storage shared with an interrupt
+handler, also compiled for ARMv6-M with a replaced `ATOMIC`, which must stay the same as the one in
+`docs/users-guide/atomic-storage.md`:
 
 ```sh
 cmake -S . -B build/qemu --toolchain cmake/arm-none-eabi.cmake -DBITFILLED_QEMU_TESTS=ON

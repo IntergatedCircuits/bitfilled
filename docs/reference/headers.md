@@ -7,6 +7,8 @@ included on their own; each one compiles alone (the tests check that).
 |---|---|
 | `bitfilled.hpp` | all of the below |
 | `bitfilled/integer.hpp` | `host_integer`, `packed_integer` |
+| `bitfilled/atomic_storage.hpp` | `atomic_storage`, and its operations `atomic_ops` |
+| `bitfilled/atomic_field.hpp` | `atomic_field`, the reference to a field in an atomic word with its named operations, `atomic_location` |
 | `bitfilled/bytes.hpp` | `bytes`, `get_bits`, `set_bits` |
 | `bitfilled/mmreg.hpp` | `mmreg`, the default `bf_mmr_ops` |
 | `bitfilled/span.hpp` | `mmreg_array`, `regbitfieldspan`, `reg_at_ops` (register arrays and spans) |
