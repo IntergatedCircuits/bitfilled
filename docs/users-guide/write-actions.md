@@ -34,6 +34,36 @@ PERIPH.ISR.OVR.clear();  // writes 1 to OVR only, RXNE stays pending
 
 The masks are checked at compile time: a bit can't be in both `ONE_TO` and `ZERO_TO`.
 
+### Bits cleared by the hardware
+
+Interrupt flags aren't the only bits that need a mask. An enable or start bit that software sets and
+the hardware clears when it's done has the same hazard, if writing 0 to it has no effect. The channel
+enable of the STM32U5 GPDMA is one: it reads 1 while the channel runs. If the transfer completes
+between the read and the write of a plain read-modify-write of another field, the write sets the
+bit again, and restarts the completed channel. In the `ONE_TO` mask, it's always written as 0:
+
+```cpp
+// writing 1 to EN enables the channel, writing 1 to RESET resets it, writing 0 is ignored
+struct cr : BF_MMREG_MODWRITE(std::uint32_t, rw, 0x0000'0003, 0)
+{
+    BF_COPY_SUPERCLASS(cr)
+    BF_MMREGBITS_ACT(bool, rw, set, 0, 0) EN;
+    BF_MMREGBITS_ACT(bool, w, set, 1, 1) RESET;
+    BF_MMREGBITS(bool, rw, 2) SUSP; // not an action bit: writing 0 resumes the channel
+    BF_MMREGBITS(bool, rw, 8) TCIE;
+};
+
+CHANNEL.CR.EN.set();    // enables the channel
+CHANNEL.CR.SUSP = true; // writes EN as 0: a channel that completed meanwhile stays disabled
+```
+
+- This only works if the hardware ignores writing 0. Where writing 0 disables the peripheral, the bit
+  must be preserved, and the race has to be avoided in the driver.
+- The mask protects the action bits only. Other bits that the hardware or an interrupt handler changes
+  between the read and the write are still written back with their old value.
+- SVD files often mention this only in the field's description. The generated register then has no
+  mask for the bit, unless the SVD is patched with `modifiedWriteValues` `oneToSet`.
+
 ## Action fields
 
 Fields with an action are declared with `BF_MMREGBITS_ACT(TYPE, ACCESS, ACTION, FIRST_BIT, LAST_BIT)`

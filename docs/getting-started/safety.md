@@ -101,6 +101,12 @@ Some mistakes depend on run-time values:
 - **Value ranges**: a value wider than its field is truncated, as with standard bit fields. SVD
   `writeConstraint` ranges are left to a comment by the generator.
 - **The address of a register map** is a `reinterpret_cast` of the address you give.
+- **Writes that act without changing anything**: a field write always stores the register, even if the
+  field already has the value. Some hardware reacts to that: on the STM32F1 ADC, writing `CR2` with
+  `ADON` set and no other bit changed starts a conversion, and in the restart mode of the i.MX GPT,
+  any write of `OCR1` resets the counter. Such a condition isn't a
+  [write action](../users-guide/write-actions.md) of single bits, so no mask can express it. Where
+  the effect is unwanted, check the value first: `if (!ADC1.CR2.DMA) { ADC1.CR2.DMA = true; }`.
 - **Atomicity**: a field write is a read-modify-write of its storage, as with standard bit fields.
   Guard registers shared with interrupts as you would without bitfilled (single-bit writes through
   [bit-band](../users-guide/operations.md#bit-banding) are the exception). For shared data in memory,
